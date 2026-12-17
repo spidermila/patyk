@@ -1,0 +1,370 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
+import axios from 'axios'
+import NetworksPage from '@/NetworksPage.vue'
+import PlanDialog from '@/PlanDialog.vue'
+import { names } from '@/networks'
+
+enableAutoUnmount(afterEach)
+afterEach(() => { Object.keys(names).forEach(k => delete names[k]) })
+
+const item = (list, over = {}) => ({ list, vlan_ids: [], ssids: [], interfaces: [], label: null, network: null, mapped: false, ...over })
+const member = (device, list, over = {}) => ({ device, list, state: 'ok', vlan_ids: [141], ssids: ['mynet'], interfaces: ['w1'], label: null, ...over })
+const proposal = (device, list, reason, network, over = {}) => ({ device, list, vlan_ids: [141], ssids: ['mynet'], label: null, reason, network, candidates: [], ...over })
+
+const EMPTY = { networks: [], devices: [], proposals: [], pending: 0, links: [], unknown_tokens: [] }
+const BODY = {
+  networks: [
+    { id: 1, token: '@1', name: 'Guests', rules: 2, members: [member('ccr', 'guests'), member('ax3', 'haven', { state: 'stale' })], missing_on: ['ap3'] },
+    { id: 2, token: '@2', name: 'IoT', rules: 0, members: [], missing_on: ['ccr'] },
+  ],
+  devices: [
+    { name: 'ccr', state: 'ok', lists: [item('guests', { vlan_ids: [141], ssids: ['mynet'], interfaces: ['w1', 'w2'], network: 1, mapped: true }), item('LAN', { mapped: 'ignored' }), item('cams')], unlisted: [{ vlan_id: 300, ssids: ['cam'] }, { vlan_id: 301, ssids: [] }] },
+    { name: 'ax3', state: 'unknown', lists: [], unlisted: [] },
+  ],
+  proposals: [],
+  pending: 0,
+  links: [],
+  unknown_tokens: [],
+}
+const PROPOSED = {
+  ...BODY,
+  devices: [{ ...BODY.devices[0], state: 'new' }, BODY.devices[1]],
+  proposals: [
+    proposal('ccr', 'private', 'new', { new: 'private' }),
+    proposal('ccr', 'cams', 'same_vlan', 1),
+    proposal('ccr', 'tv', 'ambiguous', null, { candidates: [{ network: 1, reason: 'same_vlan' }, { network: 2, reason: 'same_ssid' }], vlan_ids: [], ssids: [] }),
+  ],
+  pending: 3,
+}
+
+async function mountPage(body = BODY) {
+  axios.get.mockImplementation(() => (body instanceof Error ? Promise.reject(body) : Promise.resolve({ data: body })))
+  const w = mount(NetworksPage)
+  await flushPromises()
+  return w
+}
+const lastPost = () => axios.post.mock.calls.at(-1)
+const post = (ok = { data: { success: true } }) => axios.post.mockResolvedValueOnce(ok)
+const reject = (error, status = 400) => axios.post.mockRejectedValueOnce({ response: { status, data: { error } }, message: 'bad' })
+
+describe('NetworksPage loading', () => {
+  it('shows a failed load', async () => {
+    const w = await mountPage(Object.assign(new Error('down'), { response: { data: { error: 'boom' } } }))
+    expect(w.find('.alert-danger').text()).toBe('boom')
+    expect(w.find('.networks').exists()).toBe(false)
+  })
+
+  it('fills the shared names with the loaded networks', async () => {
+    await mountPage()
+    expect({ ...names }).toEqual({ '@1': 'Guests', '@2': 'IoT' })
+  })
+
+  it('says there are no networks yet and has no proposals section', async () => {
+    const w = await mountPage(EMPTY)
+    expect(w.find('.no-networks').exists()).toBe(true)
+    expect(w.find('.proposals').exists()).toBe(false)
+    expect(w.find('.links').exists()).toBe(false)
+    expect(w.find('.unknown-tokens').exists()).toBe(false)
+  })
+})
+
+describe('NetworksPage proposals', () => {
+  it('lists each proposal under its router with VLANs, SSIDs, the reason and a pre-selected network', async () => {
+    const w = await mountPage(PROPOSED)
+    expect(w.find('.pending-count').text()).toBe('3')
+    expect(w.find('.new-router').text()).toBe('New router')
+    const rows = w.findAll('.proposal')
+    expect(rows.map(r => r.find('td').text())).toEqual(['private', 'cams', 'tv'])
+    expect(rows[0].find('[data-label=VLANs]').text()).toBe('141')
+    expect(rows[0].find('[data-label=SSIDs]').text()).toBe('mynet')
+    expect(rows[2].find('[data-label=VLANs]').text()).toBe('none')
+    expect(rows.map(r => r.find('.reason').text())).toEqual(['new network', 'same VLAN id', 'ambiguous: choose'])
+    expect(rows.map(r => r.find('.choice').element.value)).toEqual(['new', 'id:1', ''])
+    expect(rows[0].find('.new-name').element.value).toBe('private')
+    expect(rows[1].find('.new-name').exists()).toBe(false)
+    expect(rows[0].findAll('.choice option').map(o => o.text())).toEqual(['Choose a network', 'Guests', 'IoT', 'New network', 'Ignore this list'])
+  })
+
+  it('blocks Confirm all while a row has no choice or an empty new name, with a hint', async () => {
+    const w = await mountPage(PROPOSED)
+    expect(w.find('.confirm-all').attributes('disabled')).toBeDefined()
+    expect(w.find('.confirm-hint').exists()).toBe(true)
+    await w.findAll('.choice')[2].setValue('ignore')
+    expect(w.find('.confirm-all').attributes('disabled')).toBeUndefined()
+    await w.find('.new-name').setValue('   ')
+    expect(w.find('.confirm-all').attributes('disabled')).toBeDefined()
+    await w.find('.new-name').setValue('Private')
+    expect(w.find('.confirm-all').attributes('disabled')).toBeUndefined()
+    expect(w.find('.confirm-hint').exists()).toBe(false)
+  })
+
+  it('posts every row as an id, a new name or ignore, then reloads', async () => {
+    const w = await mountPage(PROPOSED)
+    await w.findAll('.choice')[2].setValue('id:2')
+    await w.find('.new-name').setValue(' Private ')
+    post()
+    axios.get.mockClear()
+    await w.find('.confirm-all').trigger('click')
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks/confirm', { items: [
+      { device: 'ccr', list: 'private', network: { new: 'Private' } },
+      { device: 'ccr', list: 'cams', network: 1 },
+      { device: 'ccr', list: 'tv', network: 2 },
+    ] }])
+    expect(axios.get).toHaveBeenCalledWith('/api/networks')
+    await w.findAll('.choice')[2].setValue('ignore')
+    post()
+    await w.find('.confirm-all').trigger('click')
+    expect(lastPost()[1].items[2].network).toBe('ignore')
+  })
+
+  it('keeps what the user picked when the page reloads', async () => {
+    const w = await mountPage(PROPOSED)
+    await w.findAll('.choice')[2].setValue('id:2')
+    await w.find('.new-name').setValue('Mine')
+    post()
+    await w.find('#name-2').setValue('IoT 2')
+    await w.findAll('.rename')[1].trigger('click')
+    await flushPromises()
+    expect(w.findAll('.choice')[2].element.value).toBe('id:2')
+    expect(w.find('.new-name').element.value).toBe('Mine')
+  })
+
+  it('does not mark a router new when it is only unknown', async () => {
+    const w = await mountPage({ ...PROPOSED, devices: [{ ...PROPOSED.devices[0], state: 'ok' }, PROPOSED.devices[1]] })
+    expect(w.find('.new-router').exists()).toBe(false)
+  })
+})
+
+describe('NetworksPage networks', () => {
+  it('shows each network with its members, states and warnings', async () => {
+    const w = await mountPage()
+    const nets = w.findAll('.network')
+    expect(nets.map(n => n.find('.network-name').element.value)).toEqual(['Guests', 'IoT'])
+    expect(nets[0].find('.rules-count').text()).toBe('2 master rules use it')
+    expect(nets[0].find('.missing-on').text()).toBe('Not on ap3: master rules on this network are not written there.')
+    expect(nets[1].find('.missing-on').exists()).toBe(false)
+    expect(nets[1].find('.no-members').exists()).toBe(true)
+    const rows = nets[0].findAll('.member')
+    expect(rows[0].find('[data-label=List]').text()).toBe('guests')
+    expect(rows[0].find('[data-label=VLANs]').text()).toBe('141')
+    expect(rows.map(r => r.find('.member-state').text())).toEqual(['ok', 'stale: the list is not on the router'])
+  })
+
+  it('says rule in the singular for one master rule', async () => {
+    const w = await mountPage({ ...BODY, networks: [{ ...BODY.networks[0], rules: 1 }] })
+    expect(w.find('.rules-count').text()).toBe('1 master rule uses it')
+  })
+
+  it.each([
+    [{ state: 'gone' }, 'the router is no longer configured'],
+    [{ state: 'unknown' }, 'networks unknown'],
+    [{ vlan_ids: [], ssids: [] }, 'no VLAN or SSID: no datapath assigns this list'],
+    [{ vlan_ids: [], ssids: ['x'] }, 'ok'],
+    [{ vlan_ids: [5], ssids: [] }, 'ok'],
+  ])('words the state of a member %j', async (over, text) => {
+    const w = await mountPage({ ...BODY, networks: [{ ...BODY.networks[0], members: [member('ccr', 'guests', over)] }] })
+    expect(w.find('.member-state').text()).toBe(text)
+  })
+
+  it('creates a network, clears the name and reloads', async () => {
+    const w = await mountPage()
+    expect(w.find('.create').attributes('disabled')).toBeDefined()
+    await w.find('.create-name').setValue(' Cameras ')
+    post()
+    await w.find('.create-form').trigger('submit')
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks', { name: ' Cameras ' }])
+    expect(w.find('.create-name').element.value).toBe('')
+  })
+
+  it('keeps the typed name and says why when the name is taken', async () => {
+    const w = await mountPage()
+    await w.find('.create-name').setValue('Guests')
+    reject('network_name_taken')
+    await w.find('.create-form').trigger('submit')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('That name is already used by another network.')
+    expect(w.find('.create-name').element.value).toBe('Guests')
+  })
+
+  it('renames only when the name changed and is not blank', async () => {
+    const w = await mountPage()
+    const button = () => w.find('.rename')
+    expect(button().attributes('disabled')).toBeDefined()
+    await w.find('.network-name').setValue('  ')
+    expect(button().attributes('disabled')).toBeDefined()
+    await w.find('.network-name').setValue('Hosté')
+    expect(button().attributes('disabled')).toBeUndefined()
+    post()
+    await button().trigger('click')
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks/update', { id: 1, name: 'Hosté' }])
+  })
+
+  it('blocks deleting a network that master rules use, and asks before deleting another', async () => {
+    const w = await mountPage()
+    const [used, free] = w.findAll('.remove')
+    expect(used.attributes('disabled')).toBeDefined()
+    expect(used.attributes('title')).toBe('Master rules use this network')
+    expect(free.attributes('title')).toBe('')
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    await free.trigger('click')
+    expect(axios.post).not.toHaveBeenCalled()
+    post()
+    await free.trigger('click')
+    await flushPromises()
+    expect(ask).toHaveBeenLastCalledWith('Delete the network IoT? Its lists go back to "to confirm".')
+    expect(lastPost()).toEqual(['/api/networks/delete', { id: 2 }])
+    ask.mockRestore()
+  })
+
+  it('moves a member to another network and unassigns it', async () => {
+    const w = await mountPage()
+    const select = w.find('.move')
+    expect(select.findAll('option').map(o => o.text())).toEqual(['Move to', 'IoT'])
+    post()
+    await select.setValue('2')
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks/member', { device: 'ccr', list: 'guests', network: 2 }])
+    post()
+    await w.find('.unassign').trigger('click')
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks/member/delete', { device: 'ccr', list: 'guests' }])
+  })
+
+  it('cannot move when there is no other network', async () => {
+    const w = await mountPage({ ...BODY, networks: [BODY.networks[0]] })
+    expect(w.find('.move').attributes('disabled')).toBeDefined()
+  })
+
+  it('shows the server code in words, or the server text, and the busy state ends', async () => {
+    const w = await mountPage()
+    reject('network_taken_on_device', 409)
+    await w.find('.unassign').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('That router already has another list in this network.')
+    reject('something else')
+    await w.find('.unassign').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('something else')
+    expect(w.find('.unassign').attributes('disabled')).toBeUndefined()
+  })
+})
+
+describe('NetworksPage routers', () => {
+  it('lists the interface lists of a router with the network each belongs to', async () => {
+    const w = await mountPage()
+    const lists = w.findAll('.router-list')
+    expect(lists.map(r => [r.find('td').text(), r.find('[data-label=Network]').text()])).toEqual([
+      ['guests', 'Guests'], ['LAN', 'ignored'], ['cams', 'not confirmed'],
+    ])
+    expect(lists[0].find('[data-label=Interfaces]').text()).toBe('2')
+  })
+
+  it('warns about a VLAN that has no interface list and about a router that was not read', async () => {
+    const w = await mountPage()
+    expect(w.findAll('.unlisted').map(p => p.text())).toEqual([
+      'VLAN 300 (cam) has no interface list on ccr.',
+      'VLAN 301 has no interface list on ccr.',
+    ])
+    expect(w.find('.networks-unknown').text()).toContain('Networks unknown')
+    expect(w.findAll('.router')[1].find('table').exists()).toBe(false)
+  })
+
+  it('shows nothing for a router with no lists', async () => {
+    const w = await mountPage({ ...BODY, devices: [{ name: 'x', state: 'ok', lists: [], unlisted: [] }] })
+    expect(w.find('.router table').exists()).toBe(false)
+    expect(w.find('.networks-unknown').exists()).toBe(false)
+  })
+})
+
+describe('NetworksPage link and tokens', () => {
+  const LINKS = { ...BODY, links: [{ rule: 'a', interface: 'guests', network: 1 }, { rule: 'b', interface: 'iot', network: 2 }] }
+  const PREVIEW = { state: 's1', master_changes: ['guests -> network Guests'], verdict_changes: [], devices: [{ device: 'ccr', ops: [] }] }
+
+  it('words one or many rules', async () => {
+    expect((await mountPage(LINKS)).find('.links p').text()).toContain('2 master rules name interface lists')
+    const one = await mountPage({ ...BODY, links: [LINKS.links[0]] })
+    expect(one.find('.links p').text()).toContain('1 master rule names an interface list')
+  })
+
+  it('previews, then applies with the state and the accepted verdicts, and reloads', async () => {
+    const w = await mountPage(LINKS)
+    post({ data: PREVIEW })
+    await w.find('.link').trigger('click')
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks/link', { dry_run: true }])
+    const dialog = w.findComponent(PlanDialog)
+    expect(dialog.props('title')).toBe('Link master rules to networks')
+    expect(w.find('.master-changes').text()).toBe('guests -> network Guests')
+    post()
+    axios.get.mockClear()
+    dialog.vm.$emit('confirm', true)
+    await flushPromises()
+    expect(lastPost()).toEqual(['/api/networks/link', { confirm: true, state: 's1', accept_verdict_changes: true }])
+    expect(w.findComponent(PlanDialog).exists()).toBe(false)
+    expect(axios.get).toHaveBeenCalledWith('/api/networks')
+  })
+
+  it('cancels the preview', async () => {
+    const w = await mountPage(LINKS)
+    post({ data: PREVIEW })
+    await w.find('.link').trigger('click')
+    await flushPromises()
+    w.findComponent(PlanDialog).vm.$emit('cancel')
+    await flushPromises()
+    expect(w.findComponent(PlanDialog).exists()).toBe(false)
+  })
+
+  it('shows a failed preview', async () => {
+    const w = await mountPage(LINKS)
+    reject('master not initialised', 409)
+    await w.find('.link').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('master not initialised')
+    expect(w.findComponent(PlanDialog).exists()).toBe(false)
+  })
+
+  it('shows the new plan when the routers changed since the preview', async () => {
+    const w = await mountPage(LINKS)
+    post({ data: PREVIEW })
+    await w.find('.link').trigger('click')
+    await flushPromises()
+    axios.post.mockRejectedValueOnce({ response: { status: 409, data: { error: 'stale', preview: { ...PREVIEW, state: 's2' } } } })
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    const dialog = w.findComponent(PlanDialog)
+    expect(dialog.props('preview').state).toBe('s2')
+    expect(dialog.props('notice')).toBe('The routers changed since the preview; review the new plan.')
+  })
+
+  it('names the routers that failed, and any other error as it is', async () => {
+    const w = await mountPage(LINKS)
+    post({ data: PREVIEW })
+    await w.find('.link').trigger('click')
+    await flushPromises()
+    axios.post.mockRejectedValueOnce({ response: { status: 502, data: { error: 'router error', results: [{ device: 'ax3', error: 'router error' }, { device: 'ccr', verified: false }] } } })
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('Not applied on: ax3 (router error), ccr (not verified).')
+    expect(w.findComponent(PlanDialog).exists()).toBe(false)
+    post({ data: PREVIEW })
+    await w.find('.link').trigger('click')
+    await flushPromises()
+    reject('boom', 500)
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('boom')
+  })
+
+  it('says how many master rules reference a deleted network', async () => {
+    const one = await mountPage({ ...BODY, unknown_tokens: ['@7'] })
+    expect(one.find('.unknown-tokens').text()).toContain('1 master rule references a deleted network')
+    expect(one.find('.unknown-tokens').text()).toContain('edit or delete it')
+    const two = await mountPage({ ...BODY, unknown_tokens: ['@7', '@8'] })
+    expect(two.find('.unknown-tokens').text()).toContain('2 master rules reference a deleted network')
+    expect(two.find('.unknown-tokens').text()).toContain('edit or delete them')
+  })
+})

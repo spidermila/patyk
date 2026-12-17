@@ -1,0 +1,482 @@
+/* Design tokens and Bootstrap theming. The only file that may contain colour literals (tests/Static.test.js).
+   Contrast pairs are measured by tests/visual/run.cjs. */
+
+:root {
+  --p-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --p-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --p-fs-xs: 0.75rem;
+  --p-fs-sm: 0.875rem;
+  --p-fs-md: 1rem;
+  --p-fs-lg: 1.25rem;
+  --p-fs-xl: 1.5rem;
+  --p-fs-2xl: 1.75rem;
+  --p-lh: 1.5;
+  --p-space-1: 0.25rem;
+  --p-space-2: 0.5rem;
+  --p-space-3: 1rem;
+  --p-space-4: 1.5rem;
+  --p-space-5: 3rem;
+  --p-radius-sm: 0.25rem;
+  --p-radius: 0.5rem;
+  --p-radius-lg: 0.75rem;
+  --p-radius-pill: 50rem;
+  --p-z-sticky-col: 1;
+  --p-z-header: 1020;
+  --p-z-overlay: 2000;
+  --p-z-skip: 3000;
+  --p-focus-width: 2px;
+  --p-focus-offset: 2px;
+  --p-duration: 150ms;
+  --p-ease: ease-out;
+  --p-target: 44px;
+  --p-target-grip: 32px;
+}
+
+:root[data-bs-theme='dark'] {
+  color-scheme: dark;
+  --p-bg: #16181b;
+  --p-surface: #1f2226;
+  --p-raised: #2a2e33;
+  --p-text: #e8e6e1;
+  --p-muted: #a8adb3;
+  --p-border: #3a3f45;
+  --p-border-strong: #80878f;
+  --p-btn-neutral: #3a3f45;
+  --p-btn-neutral-hover: #474d54;
+  --p-overlay: rgba(0, 0, 0, 0.7);
+  --p-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --p-shadow-2: 0 8px 32px rgba(0, 0, 0, 0.6);
+  --p-accent: #e0b04a;
+  --p-accent-hover: #eac46f;
+  --p-on-accent: #16181b;
+  --p-link: #eac46f;
+  --p-link-hover: #f5d98e;
+  --p-focus: #f2c75c;
+  --p-success: #5ccf8f;
+  --p-success-chip: #1f7a4a;
+  --p-on-success: #fff;
+  --p-success-subtle: #15301f;
+  --p-warning: #f2b84b;
+  --p-warning-chip: #f2b84b;
+  --p-on-warning: #16181b;
+  --p-warning-subtle: #3a2c0c;
+  --p-danger: #ff8a8f;
+  --p-danger-chip: #c23b44;
+  --p-on-danger: #fff;
+  --p-danger-subtle: #3d1a1d;
+  --p-info: #6cb6ff;
+  --p-info-chip: #2f6fb3;
+  --p-on-info: #fff;
+  --p-info-subtle: #132a40;
+  --p-neutral-chip: #4a5057;
+  --p-on-neutral: #fff;
+  --acl-accept: #146c43;
+  --acl-reject: #b02a37;
+  --acl-on: #fff;
+  --acl-shade-accept: #173a2a;
+  --acl-shade-reject: #5c2329;
+  --acl-unreachable: #ced4da;
+  --acl-hatch: rgba(255, 255, 255, 0.25);
+  /* rgb triples for Bootstrap's rgba(var(--bs-*-rgb), ...) utilities */
+  --bs-body-color-rgb: 232, 230, 225;
+  --bs-body-bg-rgb: 22, 24, 27;
+  --bs-emphasis-color-rgb: 232, 230, 225;
+  --bs-link-color-rgb: 234, 196, 111;
+  --bs-link-hover-color-rgb: 245, 217, 142;
+  --bs-success-rgb: 31, 122, 74;
+  --bs-warning-rgb: 242, 184, 75;
+  --bs-danger-rgb: 194, 59, 68;
+  --bs-info-rgb: 47, 111, 179;
+  --bs-secondary-rgb: 74, 80, 87;
+}
+
+:root[data-bs-theme='light'] {
+  color-scheme: light;
+  --p-bg: #f6f4ef;
+  --p-surface: #fff;
+  --p-raised: #efebe2;
+  --p-text: #1d2024;
+  --p-muted: #595f66;
+  --p-border: #d9d4c9;
+  --p-border-strong: #7c766a;
+  --p-btn-neutral: #e6e1d6;
+  --p-btn-neutral-hover: #d9d3c5;
+  --p-overlay: rgba(29, 32, 36, 0.45);
+  --p-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --p-shadow-2: 0 8px 32px rgba(0, 0, 0, 0.18);
+  --p-accent: #8a5a00;
+  --p-accent-hover: #6f4800;
+  --p-on-accent: #fff;
+  --p-link: #7a4f00;
+  --p-link-hover: #5c3d00;
+  --p-focus: #8a5a00;
+  --p-success: #1a7140;
+  --p-success-chip: #1a7140;
+  --p-on-success: #fff;
+  --p-success-subtle: #e3f2e8;
+  --p-warning: #8a5300;
+  --p-warning-chip: #f2b84b;
+  --p-on-warning: #1d2024;
+  --p-warning-subtle: #fdf0d5;
+  --p-danger: #b3261e;
+  --p-danger-chip: #b3261e;
+  --p-on-danger: #fff;
+  --p-danger-subtle: #fbe4e2;
+  --p-info: #0b5cad;
+  --p-info-chip: #0b5cad;
+  --p-on-info: #fff;
+  --p-info-subtle: #e2eefa;
+  --p-neutral-chip: #5c636a;
+  --p-on-neutral: #fff;
+  --acl-accept: #146c43;
+  --acl-reject: #b02a37;
+  --acl-on: #fff;
+  --acl-shade-accept: #d3eadc;
+  --acl-shade-reject: #f5d5d8;
+  --acl-unreachable: #4f555b;
+  --acl-hatch: rgba(0, 0, 0, 0.18);
+  --bs-body-color-rgb: 29, 32, 36;
+  --bs-body-bg-rgb: 246, 244, 239;
+  --bs-emphasis-color-rgb: 29, 32, 36;
+  --bs-link-color-rgb: 122, 79, 0;
+  --bs-link-hover-color-rgb: 92, 61, 0;
+  --bs-success-rgb: 26, 113, 64;
+  --bs-warning-rgb: 242, 184, 75;
+  --bs-danger-rgb: 179, 38, 30;
+  --bs-info-rgb: 11, 92, 173;
+  --bs-secondary-rgb: 92, 99, 106;
+}
+
+/* Bootstrap variables that the compiled CSS reads, mapped onto the tokens */
+:root[data-bs-theme] {
+  --bs-body-bg: var(--p-bg);
+  --bs-body-color: var(--p-text);
+  --bs-body-font-family: var(--p-font);
+  --bs-body-font-size: var(--p-fs-md);
+  --bs-body-line-height: var(--p-lh);
+  --bs-emphasis-color: var(--p-text);
+  --bs-secondary-color: var(--p-muted);
+  --bs-secondary-bg: var(--p-raised);
+  --bs-tertiary-bg: var(--p-raised);
+  --bs-border-color: var(--p-border);
+  --bs-border-color-translucent: var(--p-border);
+  --bs-border-radius: var(--p-radius);
+  --bs-border-radius-sm: var(--p-radius-sm);
+  --bs-border-radius-lg: var(--p-radius-lg);
+  --bs-border-radius-pill: var(--p-radius-pill);
+  --bs-link-color: var(--p-link);
+  --bs-link-hover-color: var(--p-link-hover);
+  --bs-success-text-emphasis: var(--p-text);
+  --bs-warning-text-emphasis: var(--p-text);
+  --bs-danger-text-emphasis: var(--p-text);
+  --bs-info-text-emphasis: var(--p-text);
+  --bs-success-bg-subtle: var(--p-success-subtle);
+  --bs-warning-bg-subtle: var(--p-warning-subtle);
+  --bs-danger-bg-subtle: var(--p-danger-subtle);
+  --bs-info-bg-subtle: var(--p-info-subtle);
+  --bs-success-border-subtle: var(--p-success);
+  --bs-warning-border-subtle: var(--p-warning);
+  --bs-danger-border-subtle: var(--p-danger);
+  --bs-info-border-subtle: var(--p-info);
+  --bs-form-invalid-border-color: var(--p-danger);
+}
+
+h1 {
+  font-size: var(--p-fs-2xl);
+  line-height: 1.25;
+}
+h2 {
+  font-size: var(--p-fs-xl);
+  line-height: 1.25;
+}
+h3,
+h4 {
+  font-size: var(--p-fs-lg);
+  line-height: 1.25;
+}
+.page-narrow {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
+/* Focus: one ring for everything; Bootstrap's own focus shadows are off */
+:focus-visible {
+  outline: var(--p-focus-width) solid var(--p-focus);
+  outline-offset: var(--p-focus-offset);
+}
+.btn:focus-visible {
+  outline: var(--p-focus-width) solid var(--p-focus);
+  outline-offset: var(--p-focus-offset);
+  box-shadow: none;
+}
+.form-control:focus,
+.form-select:focus {
+  outline: var(--p-focus-width) solid var(--p-focus);
+  outline-offset: var(--p-focus-offset);
+  box-shadow: none;
+  border-color: var(--p-focus);
+}
+.form-control,
+.form-select {
+  border-color: var(--p-border-strong);
+}
+
+/* Buttons: Bootstrap compiles literal colours, so each variant maps three local values onto its variables */
+.btn-primary,
+.btn-secondary,
+.btn-success,
+.btn-danger,
+.btn-warning {
+  --bs-btn-color: var(--v-fg);
+  --bs-btn-bg: var(--v-bg);
+  --bs-btn-border-color: var(--v-bg);
+  --bs-btn-hover-color: var(--v-fg);
+  --bs-btn-hover-bg: var(--v-hover);
+  --bs-btn-hover-border-color: var(--v-hover);
+  --bs-btn-active-color: var(--v-fg);
+  --bs-btn-active-bg: var(--v-hover);
+  --bs-btn-active-border-color: var(--v-hover);
+  --bs-btn-disabled-color: var(--v-fg);
+  --bs-btn-disabled-bg: var(--v-bg);
+  --bs-btn-disabled-border-color: var(--v-bg);
+}
+.btn-primary {
+  --v-bg: var(--p-accent);
+  --v-fg: var(--p-on-accent);
+  --v-hover: var(--p-accent-hover);
+}
+.btn-secondary {
+  --v-bg: var(--p-btn-neutral);
+  --v-fg: var(--p-text);
+  --v-hover: var(--p-btn-neutral-hover);
+}
+.btn-success {
+  --v-bg: var(--p-success-chip);
+  --v-fg: var(--p-on-success);
+  --v-hover: color-mix(in srgb, var(--p-success-chip) 85%, #000);
+}
+.btn-danger {
+  --v-bg: var(--p-danger-chip);
+  --v-fg: var(--p-on-danger);
+  --v-hover: color-mix(in srgb, var(--p-danger-chip) 85%, #000);
+}
+.btn-warning {
+  --v-bg: var(--p-warning-chip);
+  --v-fg: var(--p-on-warning);
+  --v-hover: color-mix(in srgb, var(--p-warning-chip) 85%, #fff);
+}
+.btn-outline-secondary {
+  --bs-btn-color: var(--p-text);
+  --bs-btn-border-color: var(--p-border-strong);
+  --bs-btn-hover-color: var(--p-text);
+  --bs-btn-hover-bg: var(--p-btn-neutral);
+  --bs-btn-hover-border-color: var(--p-border-strong);
+  --bs-btn-active-color: var(--p-text);
+  --bs-btn-active-bg: var(--p-btn-neutral-hover);
+  --bs-btn-active-border-color: var(--p-border-strong);
+  --bs-btn-disabled-color: var(--p-text);
+  --bs-btn-disabled-border-color: var(--p-border-strong);
+}
+.btn-link {
+  --bs-btn-color: var(--p-link);
+  --bs-btn-hover-color: var(--p-link-hover);
+  --bs-btn-disabled-color: var(--p-muted);
+}
+
+/* Text colours. text-dark is only used on the warning chip, whose text must be dark in both themes. */
+.text-success {
+  color: var(--p-success) !important;
+}
+.text-warning {
+  color: var(--p-warning) !important;
+}
+.text-danger {
+  color: var(--p-danger) !important;
+}
+.text-dark {
+  color: var(--p-on-warning) !important;
+}
+
+/* Tables: a plain surface; the row variants RawACL sets are tinted by status */
+.table {
+  --bs-table-bg: var(--p-surface);
+  --bs-table-color: var(--p-text);
+  --bs-table-border-color: var(--p-border);
+  --bs-table-striped-color: var(--p-text);
+  --bs-table-active-color: var(--p-text);
+  --bs-table-hover-color: var(--p-text);
+}
+.alert .table {
+  --bs-table-bg: transparent;
+}
+.table-dark,
+.table-warning,
+.table-danger,
+.table-secondary {
+  --bs-table-color: var(--p-text);
+  --bs-table-striped-color: var(--p-text);
+  --bs-table-active-color: var(--p-text);
+  --bs-table-hover-color: var(--p-text);
+  --bs-table-border-color: var(--p-border);
+  --bs-table-bg: var(--v-row);
+  --bs-table-striped-bg: var(--v-row);
+  --bs-table-active-bg: color-mix(in srgb, var(--v-row) 90%, var(--p-text));
+  --bs-table-hover-bg: color-mix(in srgb, var(--v-row) 92.5%, var(--p-text));
+}
+.table-dark {
+  --v-row: var(--p-surface);
+  --bs-table-striped-bg: color-mix(in srgb, var(--p-surface) 95%, var(--p-text));
+}
+.table-warning {
+  --v-row: var(--p-warning-subtle);
+}
+.table-danger {
+  --v-row: var(--p-danger-subtle);
+}
+.table-secondary {
+  --v-row: var(--p-raised);
+}
+
+.card {
+  --bs-card-bg: var(--p-raised);
+  --bs-card-color: var(--p-text);
+}
+
+/* Alerts carry an icon besides the colour; CSS content with empty alt text keeps it out of the accessibility tree */
+.alert::before {
+  float: left;
+  margin-right: var(--p-space-2);
+  font-weight: 700;
+}
+.alert-danger::before {
+  content: '\2715' / '';
+}
+.alert-warning::before {
+  content: '!' / '';
+}
+.alert-success::before {
+  content: '\2713' / '';
+}
+.alert-info::before {
+  content: 'i' / '';
+}
+
+/* Row the MAC check matched; used by the ACL and raw ACL pages */
+.acl-match {
+  outline: 3px solid var(--p-info);
+  outline-offset: -3px;
+  font-weight: bold;
+}
+
+/* Phones: tables marked table-stack become one card per row; a td's data-label is its caption.
+   ponytail: display:block drops table semantics in some screen readers; the visible labels carry the meaning, add ARIA roles if a real AT user reports it. */
+@media (max-width: 576px) {
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-stack,
+  .table-stack > tbody,
+  .table-stack > tbody > tr {
+    display: block;
+  }
+  .table-stack > tbody > tr {
+    margin-bottom: var(--p-space-2);
+    padding: var(--p-space-2);
+    border: 1px solid var(--p-border);
+    border-radius: var(--p-radius);
+    background: var(--bs-table-bg-state, var(--p-surface));
+  }
+  /* .table-stack.table out-ranks Bootstrap's striping, which paints the cells and not the row */
+  .table-stack.table > tbody > tr > td {
+    --p-card-label: 7rem; /* length: width of the caption column */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--p-space-2);
+    align-items: center;
+    padding-inline: 0;
+    border: 0;
+    background-color: transparent;
+    box-shadow: none;
+    overflow: visible;
+    white-space: normal !important; /* beats .text-nowrap on an action cell */
+    overflow-wrap: anywhere;
+  }
+  /* the caption floats in the padding (so any content, elements or text before or after them, stays in the value column)
+     and flow-root makes the cell grow with a caption taller than the value */
+  .table-stack.table > tbody > tr > td[data-label] {
+    display: flow-root;
+    padding-inline: calc(var(--p-card-label) + var(--p-space-2)) 0;
+  }
+  .table-stack > tbody > tr > td[data-label]::before {
+    content: attr(data-label) ": ";
+    float: left;
+    width: var(--p-card-label);
+    margin-left: calc(-1 * (var(--p-card-label) + var(--p-space-2)));
+    color: var(--p-muted);
+    font-weight: 600;
+  }
+  /* the dialog is already inset twice: its short captions (MAC, Interface, Change) leave the room to the value */
+  .plan-dialog .table-stack.table > tbody > tr > td {
+    --p-card-label: 6rem;
+  }
+}
+/* narrower than that a MAC would split across lines: the caption goes above the value */
+@media (max-width: 360px) {
+  .plan-dialog .table-stack.table > tbody > tr > td[data-label] {
+    padding-inline: 0;
+  }
+  .plan-dialog .table-stack > tbody > tr > td[data-label]::before {
+    float: none;
+    display: block;
+    margin-left: 0;
+    width: auto;
+  }
+}
+@media (max-width: 576px) {
+  .table-stack .btn {
+    margin: 0 !important; /* beats the me-2 spacing the table layout used */
+  }
+
+  /* 44px touch targets (the drag grip keeps 32px, see ACLPage) */
+  .btn:not(.grip),
+  .form-control,
+  .form-select,
+  .shell-links a,
+  summary {
+    min-height: var(--p-target);
+  }
+  summary {
+    padding-block: calc((var(--p-target) - 1.5em) / 2); /* centres the text in the taller box and keeps the marker */
+  }
+  .btn:not(.grip) {
+    display: inline-flex; /* a link-button (a.btn) keeps its text in the middle of the taller box */
+    align-items: center;
+    justify-content: center;
+    min-width: var(--p-target);
+  }
+  .form-control,
+  .form-select {
+    font-size: 1rem; /* below 16px iOS zooms the page on focus */
+  }
+  label:has(> input[type='checkbox'], > input[type='radio']) {
+    display: flex !important; /* beats .d-block */
+    align-items: center;
+    gap: var(--p-space-2);
+    min-height: var(--p-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

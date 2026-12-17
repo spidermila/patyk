@@ -1,0 +1,637 @@
+[
+ {
+  "time": "2026-10-13 18:31:18",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 18:31:18",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 19:19:54",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 19:19:55",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 20:54:30",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 21:28:23",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 21:28:23",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 22:37:02",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 22:37:02",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-13 23:23:12",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 06:59:35",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 07:55:51",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 07:55:51",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 12:17:37",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 12:53:54",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 12:53:54",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 13:45:45",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 13:45:46",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 14:29:27",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 14:29:27",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 16:05:22",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 20:40:43",
+  "topics": "caps,info",
+  "message": "3E:00:00:00:00:4B@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 20:49:14",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 20:49:14",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 22:18:08",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 22:18:08",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 23:57:50",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-14 23:57:50",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 02:20:26",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 02:20:26",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 03:07:16",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 03:07:17",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 04:31:41",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 04:31:41",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 05:21:33",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 05:21:33",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 06:15:33",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 06:15:33",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 07:57:13",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 07:57:14",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 08:04:45",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 08:04:45",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 09:54:44",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 09:54:44",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 10:32:42",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 11:31:27",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 11:31:27",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 12:17:22",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 12:49:25",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 14:06:03",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 14:06:03",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 15:09:56",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 15:09:56",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 15:57:36",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 15:57:36",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 17:03:08",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 17:03:08",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 18:12:39",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 18:12:39",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 18:12:39",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 18:36:17",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 18:36:17",
+  "topics": "caps,info",
+  "message": "4A:00:00:00:00:4E@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 19:37:17",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 19:37:17",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 21:10:52",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 21:10:52",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 22:26:33",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-15 22:26:33",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 01:36:10",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 01:36:10",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 02:00:26",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 02:00:26",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 03:39:17",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 03:39:17",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 06:41:20",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 07:23:05",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-16 07:23:05",
+  "topics": "caps,info",
+  "message": "76:00:00:00:00:5C@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 07:07:11",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 07:07:11",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 09:37:09",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 09:37:09",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 10:29:32",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 10:29:32",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 10:29:32",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 12:17:52",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 12:17:52",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 12:17:52",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 13:15:57",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 13:53:07",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 13:53:07",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 14:46:41",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 14:46:41",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 15:56:06",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 16:38:24",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 16:38:24",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 17:26:43",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:21:17",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:21:17",
+  "topics": "caps,info",
+  "message": "BA:00:00:00:00:6F@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:32:54",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 22:09:45",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 22:09:45",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 00:43:58",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 00:43:58",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 00:43:58",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 00:43:58",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 01:36:40",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 01:36:40",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 01:36:40",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 01:36:40",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 03:44:39",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 03:44:39",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 03:44:39",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 03:44:39",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 05:38:37",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 05:38:37",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 05:38:37",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 05:38:37",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 07:57:56",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 07:57:56",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-AP-Lynx-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:21:07",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:21:07",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:51:09",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:51:09",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 10:31:45",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 10:31:45",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Gallery-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 10:31:45",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 10:31:45",
+  "topics": "caps,info",
+  "message": "1E:00:00:00:00:44@2.4GHz-hub-Sauna-1 rejected, forbidden by access-list"
+ }
+]

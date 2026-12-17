@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+  <head>
+    <meta charset="UTF-8">
+    <script>try{var t=localStorage.getItem('patyk-theme')}catch(e){}document.documentElement.dataset.bsTheme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'</script>
+    <link rel="icon" href="/src/assets/patyk-40-40.png">
+    <meta name="color-scheme" content="dark light">
+    <!-- ponytail: theme-color follows the OS only, not the stored choice; a script could set it from the toggle if that matters -->
+    <meta name="theme-color" content="#16181B" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#F6F4EF" media="(prefers-color-scheme: light)">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patyk</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

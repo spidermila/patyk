@@ -1,0 +1,131 @@
+{
+ "ap": [
+  {
+   "configuration": "cfg1-2.4ghz",
+   "name": "2.4GHz-AP-Lynx-1"
+  },
+  {
+   "configuration": "guestcfg-2.4ghz",
+   "name": "2.4GHz-AP-Lynx-1-1"
+  },
+  {
+   "configuration": "IOTcfg-2.4ghz",
+   "name": "2.4GHz-AP-Lynx-1-2"
+  },
+  {
+   "configuration": "cfg1-2.4ghz",
+   "name": "2.4GHz-hub-Gallery-1"
+  },
+  {
+   "configuration": "guestcfg-2.4ghz",
+   "name": "2.4GHz-hub-Gallery-1-1"
+  },
+  {
+   "configuration": "IOTcfg-2.4ghz",
+   "name": "2.4GHz-hub-Gallery-1-2"
+  },
+  {
+   "configuration": "cfg1-2.4ghz",
+   "name": "2.4GHz-hub-Lynx-1"
+  },
+  {
+   "configuration": "guestcfg-2.4ghz",
+   "name": "2.4GHz-hub-Lynx-1-1"
+  },
+  {
+   "configuration": "IOTcfg-2.4ghz",
+   "name": "2.4GHz-hub-Lynx-1-2"
+  },
+  {
+   "configuration": "cfg1-2.4ghz",
+   "name": "2.4GHz-hub-Sauna-1"
+  },
+  {
+   "configuration": "guestcfg-2.4ghz",
+   "name": "2.4GHz-hub-Sauna-1-1"
+  },
+  {
+   "configuration": "IOTcfg-2.4ghz",
+   "name": "2.4GHz-hub-Sauna-1-2"
+  }
+ ],
+ "apcfg": [
+  {
+   "datapath": "vlan131-datapath",
+   "name": "cfg1-2.4ghz",
+   "ssid": "mynet2g"
+  },
+  {
+   "datapath": "vlan141-datapath",
+   "name": "guestcfg-2.4ghz",
+   "ssid": "mynet-obstacle"
+  },
+  {
+   "datapath": "vlan131-datapath",
+   "name": "cfg2-5ghz",
+   "ssid": "mynet2g"
+  },
+  {
+   "datapath": "vlan141-datapath",
+   "name": "guestcfg-5ghz",
+   "ssid": "mynet-obstacle"
+  },
+  {
+   "datapath": "vlan190-datapath",
+   "name": "IOTcfg-2.4ghz",
+   "ssid": "mynet-iot"
+  },
+  {
+   "datapath": "vlan190-datapath",
+   "name": "IOTcfg-5ghz",
+   "ssid": "mynet-iot"
+  }
+ ],
+ "dhcp": [
+  {
+   "interface": "VLAN131",
+   "name": "private-dhcp"
+  },
+  {
+   "interface": "VLAN141",
+   "name": "guest-dhcp"
+  },
+  {
+   "interface": "VLAN190",
+   "name": "iot-dhcp"
+  }
+ ],
+ "dp": [
+  {
+   "interface-list": "private",
+   "name": "vlan131-datapath",
+   "vlan-id": 131
+  },
+  {
+   "interface-list": "IOT",
+   "name": "vlan190-datapath",
+   "vlan-id": 190
+  },
+  {
+   "name": "vlan141-datapath",
+   "vlan-id": 141
+  }
+ ],
+ "vlan": [
+  {
+   "comment": "private",
+   "name": "VLAN131",
+   "vlan-id": 131
+  },
+  {
+   "comment": "guests",
+   "name": "VLAN141",
+   "vlan-id": 141
+  },
+  {
+   "comment": "IOT",
+   "name": "VLAN190",
+   "vlan-id": 190
+  }
+ ]
+}

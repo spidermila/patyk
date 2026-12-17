@@ -1,0 +1,14 @@
+[run]
+branch = True
+include =
+    ./backend.py
+    ./backend_libs/*
+    ./scripts/*
+
+[report]
+fail_under = 100
+show_missing = True
+# The __main__ block only starts the blocking production server;
+# tests load the app via importlib (tests/test_api.py), never as __main__.
+exclude_also =
+    if __name__ == .__main__.:

@@ -1,0 +1,143 @@
+{
+ "ap": [
+  {
+   "configuration": "cfg-obstacle-2g",
+   "datapath.vlan-id": 141,
+   "name": "2g-2g-apx-lemons--virtual"
+  },
+  {
+   "configuration": "cfg-IOT-2g",
+   "datapath.vlan-id": 190,
+   "name": "2g-2g-apx-lemons--virtual2"
+  },
+  {
+   "configuration": "cfg-private-2g",
+   "datapath.vlan-id": 131,
+   "name": "2g-apx-lemons"
+  },
+  {
+   "configuration": "cfg-obstacle-5g",
+   "datapath.vlan-id": 141,
+   "name": "5g-5g-apx-lemons--virtual"
+  },
+  {
+   "configuration": "cfg-IOT-5g",
+   "datapath.vlan-id": 190,
+   "name": "5g-5g-apx-lemons--virtual2"
+  },
+  {
+   "configuration": "cfg-private-5g",
+   "datapath.vlan-id": 131,
+   "name": "5g-apx-lemons"
+  },
+  {
+   "comment": "private 2g",
+   "configuration": "cfg-private-2g",
+   "datapath.vlan-id": 131,
+   "name": "wifi131-2g"
+  },
+  {
+   "comment": "private 5g",
+   "configuration": "cfg-private-5g",
+   "datapath.vlan-id": 131,
+   "name": "wifi131-5g"
+  },
+  {
+   "comment": "Guests 2g",
+   "configuration": "cfg-obstacle-2g",
+   "datapath.vlan-id": 141,
+   "name": "wifi141-2g"
+  },
+  {
+   "comment": "Guests 5g",
+   "configuration": "cfg-obstacle-2g",
+   "datapath.vlan-id": 141,
+   "name": "wifi141-5g"
+  },
+  {
+   "comment": "IOT 2g",
+   "configuration": "cfg-IOT-2g",
+   "datapath.vlan-id": 190,
+   "name": "wifi190-2g"
+  },
+  {
+   "comment": "IOT 5g",
+   "configuration": "cfg-IOT-2g",
+   "datapath.vlan-id": 190,
+   "name": "wifi190-5g"
+  }
+ ],
+ "apcfg": [
+  {
+   "datapath": "vlan131-datapath",
+   "datapath.vlan-id": 131,
+   "name": "cfg-private-2g",
+   "ssid": "mynet2g"
+  },
+  {
+   "datapath": "vlan141-datapath",
+   "datapath.vlan-id": 141,
+   "name": "cfg-obstacle-2g",
+   "ssid": "mynet-obstacle"
+  },
+  {
+   "datapath": "vlan190-datapath",
+   "datapath.vlan-id": 190,
+   "name": "cfg-IOT-2g",
+   "ssid": "mynet-iot"
+  },
+  {
+   "datapath": "vlan131-datapath",
+   "datapath.vlan-id": 131,
+   "name": "cfg-private-5g",
+   "ssid": "mynet2g"
+  },
+  {
+   "datapath": "vlan141-datapath",
+   "datapath.vlan-id": 141,
+   "name": "cfg-obstacle-5g",
+   "ssid": "mynet-obstacle"
+  },
+  {
+   "datapath": "vlan190-datapath",
+   "datapath.vlan-id": 190,
+   "name": "cfg-IOT-5g",
+   "ssid": "mynet-iot"
+  }
+ ],
+ "dhcp": [],
+ "dp": [
+  {
+   "interface-list": "private",
+   "name": "vlan131-datapath",
+   "vlan-id": 131
+  },
+  {
+   "interface-list": "IOT",
+   "name": "vlan190-datapath",
+   "vlan-id": 190
+  },
+  {
+   "interface-list": "guests",
+   "name": "vlan141-datapath",
+   "vlan-id": 141
+  }
+ ],
+ "vlan": [
+  {
+   "comment": "Private VLAN",
+   "name": "VLAN131",
+   "vlan-id": 131
+  },
+  {
+   "comment": "Guest VLAN",
+   "name": "VLAN141",
+   "vlan-id": 141
+  },
+  {
+   "comment": "IOT VLAN",
+   "name": "VLAN190",
+   "vlan-id": 190
+  }
+ ]
+}

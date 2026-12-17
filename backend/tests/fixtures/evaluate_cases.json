@@ -1,0 +1,147 @@
+[
+ {
+  "name": "empty",
+  "rules": [],
+  "queries": [
+   [
+    "02:00:00:00:00:01",
+    "private",
+    null
+   ],
+   [
+    "",
+    "",
+    null
+   ]
+  ]
+ },
+ {
+  "name": "mixed",
+  "rules": [
+   {
+    "mac": "02:00:00:00:00:01",
+    "interface": "private",
+    "action": "accept",
+    "disabled": false
+   },
+   {
+    "mac": "",
+    "interface": "guests",
+    "action": "reject",
+    "disabled": false
+   },
+   {
+    "mac": "02:00:00:00:00:02",
+    "interface": "",
+    "action": "accept",
+    "disabled": false
+   },
+   {
+    "mac": "",
+    "interface": "private",
+    "action": "reject",
+    "disabled": true
+   },
+   {
+    "mac": "",
+    "interface": "",
+    "action": "accept",
+    "disabled": false
+   }
+  ],
+  "queries": [
+   [
+    "02:00:00:00:00:01",
+    "private",
+    0
+   ],
+   [
+    "02:00:00:00:00:01",
+    "guests",
+    1
+   ],
+   [
+    "02:00:00:00:00:02",
+    "guests",
+    1
+   ],
+   [
+    "02:00:00:00:00:02",
+    "private",
+    2
+   ],
+   [
+    "02:00:00:00:00:02",
+    "iot",
+    2
+   ],
+   [
+    "02:00:00:00:00:03",
+    "private",
+    4
+   ],
+   [
+    "02:00:00:00:00:03",
+    "guests",
+    1
+   ],
+   [
+    "",
+    "private",
+    4
+   ],
+   [
+    "",
+    "",
+    4
+   ],
+   [
+    "02:00:00:00:00:01",
+    "",
+    4
+   ]
+  ]
+ },
+ {
+  "name": "all disabled",
+  "rules": [
+   {
+    "mac": "02:00:00:00:00:01",
+    "interface": "private",
+    "action": "accept",
+    "disabled": true
+   },
+   {
+    "mac": "",
+    "interface": "guests",
+    "action": "reject",
+    "disabled": true
+   },
+   {
+    "mac": "02:00:00:00:00:02",
+    "interface": "",
+    "action": "accept",
+    "disabled": true
+   },
+   {
+    "mac": "",
+    "interface": "private",
+    "action": "reject",
+    "disabled": true
+   },
+   {
+    "mac": "",
+    "interface": "",
+    "action": "accept",
+    "disabled": true
+   }
+  ],
+  "queries": [
+   [
+    "02:00:00:00:00:01",
+    "private",
+    null
+   ]
+  ]
+ }
+]

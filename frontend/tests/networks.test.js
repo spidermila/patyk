@@ -1,0 +1,50 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import axios from 'axios'
+import { names, loadNetworks, ifaceLabel, textLabel, ERRORS } from '@/networks'
+
+beforeEach(() => { Object.keys(names).forEach(k => delete names[k]) })
+
+describe('loadNetworks', () => {
+  it('fills the token -> name map, drops names of deleted networks and returns the body', async () => {
+    names['@9'] = 'Gone'
+    const body = { networks: [{ id: 1, token: '@1', name: 'Guests' }, { id: 2, token: '@2', name: 'IoT' }], pending: 0 }
+    axios.get.mockResolvedValueOnce({ data: body })
+    expect(await loadNetworks()).toBe(body)
+    expect(axios.get).toHaveBeenCalledWith('/api/networks')
+    expect({ ...names }).toEqual({ '@1': 'Guests', '@2': 'IoT' })
+  })
+
+  it('rejects when the request fails and keeps the names', async () => {
+    names['@1'] = 'Guests'
+    axios.get.mockRejectedValueOnce(new Error('down'))
+    await expect(loadNetworks()).rejects.toThrow('down')
+    expect(names['@1']).toBe('Guests')
+  })
+})
+
+describe('ifaceLabel', () => {
+  it('names a token, says unknown for one without a network and leaves plain names and the empty interface alone', () => {
+    names['@1'] = 'Guests'
+    expect(ifaceLabel('@1')).toBe('Guests')
+    expect(ifaceLabel('@7')).toBe('unknown network')
+    expect(ifaceLabel('guests')).toBe('guests')
+    expect(ifaceLabel('')).toBe('')
+    expect(ifaceLabel(undefined)).toBe(undefined)
+  })
+})
+
+describe('textLabel', () => {
+  it('replaces every token in a sentence', () => {
+    names['@1'] = 'Guests'
+    expect(textLabel('any MAC on @1 (reject); @1 and @2')).toBe('any MAC on Guests (reject); Guests and unknown network')
+    expect(textLabel('no tokens, a@b.cz')).toBe('no tokens, a@b.cz')
+  })
+})
+
+describe('ERRORS', () => {
+  it('has a sentence for every code the networks api returns to the page', () => {
+    expect(Object.keys(ERRORS).sort()).toEqual([
+      'makes_twin_rules', 'network_in_use', 'network_name_invalid', 'network_name_taken', 'network_not_found', 'network_taken_on_device',
+    ])
+  })
+})

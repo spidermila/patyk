@@ -1,0 +1,46 @@
+repos:
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+    -   id: trailing-whitespace
+#    -   id: end-of-file-fixer
+    -   id: check-docstring-first
+    -   id: debug-statements
+#    -   id: double-quote-string-fixer
+-   repo: https://github.com/asottile/reorder-python-imports
+    rev: v3.19.0
+    hooks:
+    -   id: reorder-python-imports
+        args: [--py3-plus]
+-   repo: https://github.com/asottile/add-trailing-comma
+    rev: v4.0.0
+    hooks:
+    -   id: add-trailing-comma
+-   repo: https://github.com/asottile/pyupgrade
+    rev: v3.22.0
+    hooks:
+    -   id: pyupgrade
+        args: [--py315-plus]
+-   repo: https://github.com/hhatto/autopep8
+    rev: v2.3.2
+    hooks:
+    -   id: autopep8
+-   repo: https://github.com/PyCQA/flake8
+    rev: 7.5.0
+    hooks:
+    -   id: flake8
+-   repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.4.1
+    hooks:
+    -   id: mypy
+        additional_dependencies: [types-PyYAML, types-paramiko, types-gevent, types-flask, types-requests]
+        # args:
+        # - --explicit-package-bases
+-   repo: local
+    hooks:
+    -   id: backend-pytest
+        name: backend pytest (100% branch coverage)
+        entry: bash -c 'cd backend && venv/bin/python -m pytest -q'
+        language: system
+        pass_filenames: false
+        files: ^backend/

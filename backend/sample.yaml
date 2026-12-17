@@ -1,0 +1,25 @@
+# Copy to backend/config/config.yaml (mounted into the container).
+# Router login is by SSH key. Put the key and an optional known_hosts file
+# next to this file; without known_hosts any host key is accepted.
+global:
+  log_dir: logs
+  username: admin
+  private_key_file: config/id_ed25519
+  port: 22
+  # ACL snapshots kept in config/history (taken before every router write).
+  # history_limit: 200
+  # Password for the web UI and API (HTTP Basic, the user name is ignored).
+  # PATYK_PASSWORD in the environment takes precedence. One of the two is
+  # required. Basic auth over plain HTTP is cleartext: trusted LAN only.
+  # password: change-me
+devices:
+  - name: router-1
+    address: 192.0.2.1
+    capsman: true   # legacy CAPsMAN (wireless package): /caps-man/access-list; wins if wifi is also true
+    wifi: false     # wifi package / new CAPsMAN: /interface/wifi/access-list
+    # username: admin   # overrides global
+    # port: 22          # overrides global
+  - name: router-2
+    address: 192.0.2.2
+    capsman: false
+    wifi: true

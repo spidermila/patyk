@@ -1,0 +1,432 @@
+[
+ {
+  ".id": "*1",
+  "comment": "c08devicexxxxxx",
+  "mac-address": "6E:00:00:00:00:58",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 11:13:45"
+ },
+ {
+  ".id": "*2",
+  "comment": "c12devicexx",
+  "mac-address": "C4:F7:C1:00:00:71",
+  "action": "accept",
+  "last-logged-in": "2026-10-17 21:23:51"
+ },
+ {
+  ".id": "*3",
+  "comment": "c48devicexxxxxxx",
+  "mac-address": "70:13:84:00:00:59",
+  "interface": "any",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 11:17:39"
+ },
+ {
+  ".id": "*4",
+  "comment": "c14devicexxxxxxxxxxxxxxxxxxxxxxxx",
+  "mac-address": "2C:7C:F2:00:00:46",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 07:12:39"
+ },
+ {
+  ".id": "*5",
+  "comment": "c20devicexxxxxxxxxxxxx",
+  "mac-address": "F4:DB:E3:00:00:7C",
+  "interface": "private",
+  "action": "accept"
+ },
+ {
+  ".id": "*6",
+  "comment": "c27devicexxxxxxxxxxxx",
+  "mac-address": "16:00:00:00:00:42",
+  "interface": "guests",
+  "action": "reject"
+ },
+ {
+  ".id": "*7",
+  "comment": "c04devicexxxxxxxxxxx",
+  "mac-address": "E6:00:00:00:00:76",
+  "interface": "guests",
+  "action": "reject"
+ },
+ {
+  ".id": "*8",
+  "comment": "c06devicexxxxxxxxxxx",
+  "mac-address": "62:00:00:00:00:56",
+  "interface": "guests",
+  "action": "accept"
+ },
+ {
+  ".id": "*9",
+  "comment": "c52devicexx",
+  "mac-address": "EC:63:D7:00:00:7A",
+  "action": "accept"
+ },
+ {
+  ".id": "*A",
+  "comment": "c23device",
+  "mac-address": "20:2B:20:00:00:45",
+  "action": "accept"
+ },
+ {
+  ".id": "*B",
+  "comment": "c19devicexxxxxxxx",
+  "mac-address": "FC:B2:14:00:00:7D",
+  "interface": "any",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 03:00:19"
+ },
+ {
+  ".id": "*C",
+  "comment": "c15devi",
+  "mac-address": "04:99:B9:00:00:41",
+  "interface": "private",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 09:06:36"
+ },
+ {
+  ".id": "*D",
+  "comment": "c05devicexx",
+  "mac-address": "78:3A:84:00:00:5E",
+  "action": "accept"
+ },
+ {
+  ".id": "*E",
+  "comment": "c45devicexxxxxxxxx",
+  "mac-address": "FE:00:00:00:00:7E",
+  "interface": "private",
+  "action": "accept"
+ },
+ {
+  ".id": "*F",
+  "comment": "c18devicexx",
+  "mac-address": "D4:D2:52:00:00:73",
+  "interface": "private",
+  "action": "accept",
+  "last-logged-in": "2026-10-17 16:42:11"
+ },
+ {
+  ".id": "*10",
+  "comment": "c11devicexxxxxxxxxxx",
+  "mac-address": "48:26:2C:00:00:4D",
+  "action": "accept"
+ },
+ {
+  ".id": "*11",
+  "comment": "c28devicexxxxxxxxxxxxx",
+  "mac-address": "16:00:00:00:00:42",
+  "interface": "private",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 08:24:00"
+ },
+ {
+  ".id": "*12",
+  "comment": "c47devicexxxxxxxxxx",
+  "mac-address": "5E:00:00:00:00:52",
+  "interface": "private",
+  "action": "accept"
+ },
+ {
+  ".id": "*13",
+  "comment": "c09devicexxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "mac-address": "BA:00:00:00:00:70",
+  "action": "accept"
+ },
+ {
+  ".id": "*14",
+  "comment": "c13devicexxx",
+  "mac-address": "EE:00:00:00:00:7B",
+  "action": "accept"
+ },
+ {
+  ".id": "*15",
+  "comment": "DESKTOP-AB12CDE",
+  "mac-address": "4C:34:88:00:00:4F",
+  "action": "accept",
+  "last-logged-in": "2026-10-16 06:05:51"
+ },
+ {
+  ".id": "*16",
+  "comment": "c53devic",
+  "mac-address": "62:00:00:00:00:54",
+  "action": "accept"
+ },
+ {
+  ".id": "*17",
+  "comment": "c17dev",
+  "mac-address": "94:3A:91:00:00:66",
+  "action": "accept"
+ },
+ {
+  ".id": "*18",
+  "comment": "c54devicexxx",
+  "mac-address": "74:F0:6D:00:00:5B",
+  "action": "accept"
+ },
+ {
+  ".id": "*19",
+  "comment": "c25devi",
+  "mac-address": "E4:B3:18:00:00:75",
+  "action": "accept"
+ },
+ {
+  ".id": "*1A",
+  "comment": "c44devicexxxx",
+  "mac-address": "A4:7E:FA:00:00:6B",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 03:48:08"
+ },
+ {
+  ".id": "*1B",
+  "comment": "c55device",
+  "mac-address": "50:3E:AA:00:00:50",
+  "action": "accept"
+ },
+ {
+  ".id": "*1C",
+  "comment": "c51devicexxxxxx",
+  "mac-address": "74:F0:6D:00:00:5A",
+  "action": "accept"
+ },
+ {
+  ".id": "*1D",
+  "comment": "c43",
+  "mac-address": "A4:5C:27:00:00:6A",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 05:47:18"
+ },
+ {
+  ".id": "*1E",
+  "comment": "c30devicexxxxxxxxxxxxxxxxxxx",
+  "mac-address": "00:21:5D:00:00:40",
+  "action": "accept"
+ },
+ {
+  ".id": "*1F",
+  "comment": "c26devic",
+  "mac-address": "D4:D2:52:00:00:72",
+  "action": "accept"
+ },
+ {
+  ".id": "*20",
+  "comment": "c03devicexxxxxx",
+  "mac-address": "30:AB:6A:00:00:48",
+  "action": "accept"
+ },
+ {
+  ".id": "*21",
+  "comment": "c29devicexxxxxxxxxx",
+  "mac-address": "6C:00:6B:00:00:57",
+  "action": "accept"
+ },
+ {
+  ".id": "*22",
+  "comment": "c07devicexxxxxx",
+  "mac-address": "80:0C:67:00:00:5F",
+  "action": "accept"
+ },
+ {
+  ".id": "*23",
+  "comment": "c46devicex",
+  "mac-address": "62:00:00:00:00:55",
+  "interface": "private",
+  "action": "accept"
+ },
+ {
+  ".id": "*24",
+  "comment": "c10devicexxxxxxxxxxxxx",
+  "mac-address": "32:00:00:00:00:49",
+  "interface": "private",
+  "action": "accept"
+ },
+ {
+  ".id": "*25",
+  "comment": "c16devicexxxx",
+  "mac-address": "E4:A7:A0:00:00:74",
+  "action": "accept"
+ },
+ {
+  ".id": "*26",
+  "comment": "c42devicex",
+  "mac-address": "40:F5:20:00:00:4C",
+  "interface": "private",
+  "action": "accept",
+  "last-logged-in": "2026-09-17 10:17:28"
+ },
+ {
+  ".id": "*27",
+  "comment": "c49devicexx",
+  "mac-address": "AC:D0:74:00:00:6C",
+  "interface": "private",
+  "action": "accept"
+ },
+ {
+  ".id": "*28",
+  "comment": "private reject the rest",
+  "interface": "private",
+  "action": "reject"
+ },
+ {
+  ".id": "*29",
+  "comment": "c56devicexxxxxx",
+  "mac-address": "1C:90:FF:00:00:43",
+  "interface": "IOT",
+  "action": "accept"
+ },
+ {
+  ".id": "*2A",
+  "comment": "c00device",
+  "mac-address": "98:CD:AC:00:00:67",
+  "interface": "guests",
+  "action": "accept"
+ },
+ {
+  ".id": "*2B",
+  "comment": "c24devicexxxxxxxxxxxxxxx",
+  "mac-address": "78:20:A5:00:00:5D",
+  "interface": "guests",
+  "action": "accept",
+  "last-logged-in": "2026-10-16 17:42:31"
+ },
+ {
+  ".id": "*2C",
+  "comment": "c33devicexxxxxx",
+  "mac-address": "34:AB:95:00:00:4A",
+  "action": "accept",
+  "last-logged-in": "2026-10-07 15:08:53"
+ },
+ {
+  ".id": "*2D",
+  "comment": "c41devic",
+  "mac-address": "84:FD:27:00:00:60",
+  "action": "accept",
+  "last-logged-in": "2026-10-10 15:31:33"
+ },
+ {
+  ".id": "*2E",
+  "comment": "c34devicexxxxx",
+  "mac-address": "E8:68:E7:00:00:77",
+  "action": "accept"
+ },
+ {
+  ".id": "*2F",
+  "comment": "c01devicex",
+  "mac-address": "98:CD:AC:00:00:69",
+  "action": "accept"
+ },
+ {
+  ".id": "*30",
+  "comment": "Peter",
+  "mac-address": "B0:4A:39:00:00:6D",
+  "action": "accept",
+  "last-logged-in": "2026-10-18 08:16:51"
+ },
+ {
+  ".id": "*31",
+  "comment": "c39devicexxxxxx",
+  "mac-address": "8C:F6:81:00:00:65",
+  "action": "accept"
+ },
+ {
+  ".id": "*32",
+  "comment": "c32devicexxx",
+  "mac-address": "E8:68:E7:00:00:78",
+  "action": "accept"
+ },
+ {
+  ".id": "*33",
+  "comment": "c36devicex",
+  "mac-address": "84:FD:27:00:00:62",
+  "action": "accept",
+  "last-logged-in": "2026-10-10 15:30:24"
+ },
+ {
+  ".id": "*34",
+  "comment": "c40devicexxxxxxx",
+  "mac-address": "8C:F6:81:00:00:63",
+  "action": "accept"
+ },
+ {
+  ".id": "*35",
+  "comment": "c02device",
+  "mac-address": "98:CD:AC:00:00:68",
+  "action": "accept",
+  "last-logged-in": "2026-09-07 16:12:20"
+ },
+ {
+  ".id": "*36",
+  "comment": "c38devic",
+  "mac-address": "84:FD:27:00:00:61",
+  "action": "accept",
+  "last-logged-in": "2026-10-08 20:43:49"
+ },
+ {
+  ".id": "*37",
+  "comment": "c22devicexxxx",
+  "mac-address": "60:A4:23:00:00:53",
+  "action": "accept",
+  "last-logged-in": "2026-10-10 15:31:39"
+ },
+ {
+  ".id": "*38",
+  "comment": "c31devicexxxxx",
+  "mac-address": "50:8A:06:00:00:51",
+  "action": "accept"
+ },
+ {
+  ".id": "*39",
+  "comment": "c37devicexxx",
+  "mac-address": "8C:F6:81:00:00:64",
+  "action": "accept",
+  "last-logged-in": "2026-09-07 16:12:58"
+ },
+ {
+  ".id": "*3A",
+  "comment": "c50d",
+  "mac-address": "32:00:00:00:00:49",
+  "action": "accept"
+ },
+ {
+  ".id": "*3B",
+  "comment": "c42devicex",
+  "mac-address": "40:F5:20:00:00:4C",
+  "action": "accept"
+ },
+ {
+  ".id": "*3C",
+  "comment": "c50d",
+  "mac-address": "2E:00:00:00:00:47",
+  "interface": "guests",
+  "action": "accept"
+ },
+ {
+  ".id": "*3D",
+  "comment": "c15devi",
+  "mac-address": "04:99:B9:00:00:41",
+  "action": "accept"
+ },
+ {
+  ".id": "*3E",
+  "comment": "c35devicexxxxx",
+  "mac-address": "E8:68:E7:00:00:79",
+  "action": "accept"
+ },
+ {
+  ".id": "*3F",
+  "comment": "c18devicexx",
+  "mac-address": "D4:D2:52:00:00:73",
+  "action": "accept"
+ },
+ {
+  ".id": "*40",
+  "comment": "c47devicexxxxxxxxxx",
+  "mac-address": "5E:00:00:00:00:52",
+  "action": "accept"
+ },
+ {
+  ".id": "*41",
+  "comment": "c21devicexxxxxxxxxxxx",
+  "mac-address": "B6:00:00:00:00:6E",
+  "action": "accept"
+ }
+]

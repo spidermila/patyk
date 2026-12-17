@@ -1,0 +1,32 @@
+import { reactive } from 'vue';
+import axios from 'axios';
+
+const TOKEN = /@[1-9][0-9]*/g; // a master rule's interface that names a network: @<network id>
+
+// network token -> name, filled by loadNetworks
+export const names = reactive({});
+
+export async function loadNetworks() {
+  const { data } = await axios.get('/api/networks');
+  Object.keys(names).forEach(token => { delete names[token]; });
+  data.networks.forEach(n => { names[n.token] = n.name; });
+  return data;
+}
+
+// a token in a rule's interface or in a backend sentence, as the user's network name
+export function textLabel(text) {
+  return String(text).replace(TOKEN, token => names[token] || 'unknown network');
+}
+
+export function ifaceLabel(iface) {
+  return iface ? textLabel(iface) : iface;
+}
+
+export const ERRORS = {
+  network_name_taken: 'That name is already used by another network.',
+  network_name_invalid: 'A network name has 1 to 40 characters.',
+  network_taken_on_device: 'That router already has another list in this network.',
+  network_in_use: 'Master rules still use this network.',
+  makes_twin_rules: 'This would make two master rules the same rule on a router; link them first.',
+  network_not_found: 'That network no longer exists.',
+};

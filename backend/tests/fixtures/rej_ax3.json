@@ -1,0 +1,182 @@
+[
+ {
+  "time": "2026-10-17 16:38:24",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 16:38:24",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 17:26:44",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 17:26:44",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 17:26:44",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 17:26:44",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:21:17",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:21:17",
+  "topics": "wireless,debug",
+  "message": "BA:00:00:00:00:6F@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:32:53",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:32:54",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:32:54",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@2g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 20:32:54",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@2g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 22:09:44",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-17 22:09:45",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 00:43:58",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 00:43:58",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 01:36:40",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 01:36:40",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 03:44:38",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 03:44:39",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 05:38:37",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@2g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 05:38:37",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@2g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 07:57:55",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-2g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 07:57:56",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-2g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 07:57:56",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 07:57:56",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:21:06",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:21:07",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:21:07",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-2g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:21:07",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-2g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:51:08",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:51:09",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-5g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:51:09",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-2g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 09:51:09",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@wifi131-2g(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 10:31:45",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ },
+ {
+  "time": "2026-10-18 10:31:45",
+  "topics": "wireless,debug",
+  "message": "1E:00:00:00:00:44@5g-apx-lemons(mynet2g) connection rejected, forbidden by access-list"
+ }
+]

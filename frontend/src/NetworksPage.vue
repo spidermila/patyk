@@ -9,9 +9,9 @@
       </button>
     </div>
     <p class="text-muted">A network is a name for the interface list that rules use; each router has its own list for it. VLANs and SSIDs are shown to help you match the lists of different routers.</p>
-    <div v-if="error" class="alert alert-danger">{{ error }}</div>
+    <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
     <div role="status">
-      <p v-for="d in readFailed" :key="d.name" class="text-warning mb-1 read-failed">Reading {{ d.name }} failed at the last refresh; its data may be old.</p>
+      <p v-for="d in readFailed" :key="d.name" class="text-warning mb-1 read-failed">Reading {{ d.name }} failed at the last refresh<template v-if="d.state !== 'unknown'">; its data may be old</template>.</p>
     </div>
     <template v-if="data">
       <div v-if="data.proposals.length" class="proposals mb-4">
@@ -154,7 +154,7 @@ export default {
   },
   computed: {
     readFailed() {
-      return this.data ? this.data.devices.filter(d => d.read_failed) : [];
+      return this.data && !this.refreshing ? this.data.devices.filter(d => d.read_failed) : [];
     },
     groups() {
       return this.data.devices
@@ -203,7 +203,7 @@ export default {
       const likely = unlisted.length ? ` (VLANs without an interface list: ${unlisted.map(this.vlanLabel).join(', ')})` : '';
       return `Patyk found no VLAN, SSID or AP interface for the interface list ${m.list} on ${m.device}, so rules on it may match nothing there${likely}. Check that interface-list is set on the datapath.`;
     },
-    // a mapped list that no datapath on its router sets: rules on it may match nothing
+    // a mapped list for which Patyk read no VLAN, SSID or AP interface: rules on it may match nothing
     emptyLists(n) {
       return n.members.filter(m => m.state === 'ok' && !m.vlan_ids.length && !m.ssids.length && !m.interfaces.length);
     },
@@ -221,10 +221,11 @@ export default {
         const [dChoice, dName] = pick(p);
         const [wChoice, wName] = was[k] || ['', ''];
         const old = this.choice[k];
-        const kept = old !== undefined && old !== wChoice && (!old.startsWith('id:') || networks.some(n => 'id:' + n.id === old));
-        choice[k] = kept ? old : dChoice;
         const oldName = this.newName[k];
-        newName[k] = oldName !== undefined && oldName !== wName ? oldName : dName;
+        const named = oldName !== undefined && oldName !== wName;
+        const changed = old !== undefined && old !== wChoice && (!old.startsWith('id:') || networks.some(n => 'id:' + n.id === old));
+        choice[k] = changed || (old === 'new' && named) ? old : dChoice;
+        newName[k] = named ? oldName : dName;
       });
       this.choice = choice;
       this.newName = newName;

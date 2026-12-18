@@ -430,6 +430,61 @@ describe('NetworksPage refresh', () => {
     expect(w.findAll('.choice').map(s => s.element.value)).toEqual(['new', 'id:1'])
   })
 
+  // every combination of what the user changed in a row and what the refresh does to its proposal
+  const NEW_A = () => proposal('ccr', 'guests', 'new', { new: 'a' }, { vlan_ids: [], ssids: [] })
+  const NEW_B = () => proposal('ccr', 'guests', 'new', { new: 'b' }, { vlan_ids: [], ssids: [] })
+  const SAME_1 = () => proposal('ccr', 'guests', 'same_vlan', 1)
+  const SAME_2 = () => proposal('ccr', 'guests', 'same_vlan', 2)
+  const choose = v => async w => { await w.find('.choice').setValue(v) }
+  const typeName = v => async w => { await w.find('.new-name').setValue(v) }
+  const nothing = async () => {}
+  it.each([
+    ['untouched, proposal unchanged', NEW_A, nothing, NEW_A, 2, ['new', 'a']],
+    ['untouched, proposal changes to another new name', NEW_A, nothing, NEW_B, 2, ['new', 'b']],
+    ['untouched, proposal changes to a network', NEW_A, nothing, SAME_1, 2, ['id:1', '']],
+    ['untouched, proposal changes from a network to a new name', SAME_1, nothing, NEW_A, 2, ['new', 'a']],
+    ['choice changed, proposal changes', NEW_A, choose('id:2'), SAME_1, 2, ['id:2', 'a']],
+    ['choice changed to ignore, proposal unchanged', NEW_A, choose('ignore'), NEW_A, 2, ['ignore', 'a']],
+    ['chosen network deleted', NEW_A, choose('id:2'), NEW_A, 1, ['new', 'a']],
+    ['chosen network deleted, proposal changes', NEW_A, choose('id:2'), SAME_1, 1, ['id:1', '']],
+    ['name typed, proposal unchanged', NEW_A, typeName('Mine'), NEW_A, 2, ['new', 'Mine']],
+    ['name typed, proposal changes to another new name', NEW_A, typeName('Mine'), NEW_B, 2, ['new', 'Mine']],
+    ['name typed, proposal changes to a network', NEW_A, typeName('Mine'), SAME_1, 2, ['new', 'Mine']],
+    ['new chosen and named on a row proposed a network, proposal changes', SAME_1, async w => { await choose('new')(w); await typeName('Mine')(w) }, SAME_2, 2, ['new', 'Mine']],
+    ['proposed network was deleted, untouched', SAME_2, nothing, NEW_A, 1, ['new', 'a']],
+  ])('preselect: %s', async (_, first, act, second, networkCount, [wantChoice, wantName]) => {
+    const page = (p, count) => ({ ...BODY, networks: BODY.networks.slice(0, count), proposals: [p()], pending: 1 })
+    const w = await mountPage(page(first, 2))
+    await act(w)
+    route(() => page(second, networkCount))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.choice').element.value).toBe(wantChoice)
+    if (wantChoice === 'new') expect(w.find('.new-name').element.value).toBe(wantName)
+    else expect(w.find('.new-name').exists()).toBe(false)
+  })
+
+  it('hides the read-failed lines while refreshing, so a repeated failure is announced again', async () => {
+    const failed = { ...BODY, devices: [{ ...BODY.devices[0], read_failed: true }, { ...BODY.devices[1], read_failed: true }] }
+    const w = await mountPage(failed)
+    expect(w.findAll('.read-failed').map(p => p.text())).toEqual([
+      'Reading ccr failed at the last refresh; its data may be old.',
+      'Reading ax3 failed at the last refresh.',
+    ])
+    let done
+    route(() => failed, () => new Promise(resolve => { done = resolve }))
+    await w.find('.refresh').trigger('click')
+    expect(w.find('.read-failed').exists()).toBe(false)
+    done({ data: [] })
+    await flushPromises()
+    expect(w.findAll('.read-failed')).toHaveLength(2)
+  })
+
+  it('announces an error', async () => {
+    const w = await mountPage(Object.assign(new Error('down'), { response: { data: { error: 'boom' } } }))
+    expect(w.find('.alert-danger').attributes('role')).toBe('alert')
+  })
+
   it('shows a rename typed with spaces as saved', async () => {
     const w = await mountPage()
     await w.find('.network-name').setValue('  Hosté ')

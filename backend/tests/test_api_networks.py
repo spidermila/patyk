@@ -360,9 +360,10 @@ def test_a_router_that_was_not_read_is_read_failed_until_a_good_refresh(cap):
     assert read_failed(client) == [False, False]
 
 
-def test_a_network_table_that_failed_makes_read_failed(cap):
+@pytest.mark.parametrize('tag', NET_KEYS)
+def test_a_network_table_that_failed_makes_read_failed(cap, tag):
     client, fake = cap
-    fake.poll_err = {('r2', 'dp')}
+    fake.poll_err = {('r2', tag)}
     refresh(client)
     assert read_failed(client) == [False, True]
     fake.poll_err = set()

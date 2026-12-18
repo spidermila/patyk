@@ -345,6 +345,17 @@ def test_ac11_a_failed_network_read_keeps_the_rows_and_the_mappings(cap):
     assert named(client, 'guests')['members'][1]['state'] == 'ok'
 
 
+def test_a_router_with_a_failed_refresh_is_read_failed_until_a_good_one(cap):
+    client, fake = cap
+    assert [d['read_failed'] for d in get(client)['devices']] == [False, False]
+    fake.down_on_read = {'r2'}
+    refresh(client)
+    assert [d['read_failed'] for d in get(client)['devices']] == [False, True]
+    fake.down_on_read = set()
+    refresh(client)
+    assert [d['read_failed'] for d in get(client)['devices']] == [False, False]
+
+
 def test_ac9_a_reimport_keeps_the_networks_and_lists_the_new_device_as_new(
     tmp_path, monkeypatch,
 ):

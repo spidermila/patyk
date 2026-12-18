@@ -63,7 +63,9 @@ entries are never removed. Editing each router by hand is slow and error-prone.
   rule written with its own interface list. Two master rules that end up as
   the same rule on a router are shown as "twin"; Patyk refuses to enable or
   disable one of them alone and refuses network changes that would create
-  such a pair, so link their networks on the Networks page first.
+  such a pair, so link their networks on the Networks page first. The
+  Refresh button on that page rereads the routers' network configuration;
+  the periodic poll does not.
 - **Authentication.** The web UI and API are protected by a password (HTTP
   Basic).
 - **Responsive UI.** Works on phones and desktops, with dark and light themes.

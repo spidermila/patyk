@@ -1763,7 +1763,7 @@ def device_view(
 ) -> dict:
     """A router's lists, each with its network id and `mapped`: True,
     False or `ignored`; `state` `unknown`, `new` (no member row yet) or
-    `ok`."""
+    `ok`; `read_failed` when the last refresh of the router failed."""
     mine = {m['list']: m for m in members if m['device'] == name}
     return {
         'name': name,
@@ -1780,6 +1780,7 @@ def device_view(
             } for i in (found or {'lists': []})['lists']
         ],
         'unlisted': (found or {'unlisted': []})['unlisted'],
+        'read_failed': name in failed,
     }
 
 

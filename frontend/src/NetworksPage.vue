@@ -1,6 +1,13 @@
 <template>
   <section class="networks-page">
-    <h1>Networks</h1>
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h1 class="mb-0">Networks</h1>
+      <button @click="refresh"
+              :disabled="busy"
+              class="btn btn-primary btn-sm refresh">
+              {{ refreshing ? 'Refreshing…' : 'Refresh' }}
+      </button>
+    </div>
     <p class="text-muted">A network is a name for the interface list that rules use; each router has its own list for it. VLANs and SSIDs are shown to help you match the lists of different routers.</p>
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
     <template v-if="data">
@@ -51,6 +58,7 @@
             <small v-if="n.rules" class="text-muted rules-count">{{ n.rules }} master {{ n.rules === 1 ? 'rule uses' : 'rules use' }} it</small>
           </div>
           <p v-for="d in warnMissing(n)" :key="d" class="text-warning mb-1 missing-on">Not on {{ d }}: master rules on this network are not written there.</p>
+          <p v-for="m in emptyLists(n)" :key="m.device + '|' + m.list" class="text-warning mb-1 empty-list">No datapath on {{ m.device }} sets the interface list {{ m.list }}, so rules on it may match nothing there<template v-if="unlisted(m.device).length"> (VLANs without an interface list: {{ unlisted(m.device).map(u => u.ssids.length ? `${u.vlan_id} (${u.ssids.join(', ')})` : u.vlan_id).join(', ') }})</template>. Set interface-list on the datapath.</p>
           <table v-if="n.members.length" class="table table-sm table-stack mb-0 member-table">
             <thead><tr><th>Router</th><th>List</th><th>VLANs</th><th>SSIDs</th><th>State</th><th>Move</th><th></th></tr></thead>
             <tbody>
@@ -79,6 +87,7 @@
         <h2 class="h4">Routers</h2>
         <div v-for="d in data.devices" :key="d.name" class="router mb-3">
           <h3 class="h5">{{ d.name }}</h3>
+          <p v-if="d.read_failed" class="text-warning mb-1 read-failed">Reading {{ d.name }} failed at the last refresh; its data may be old.</p>
           <p v-if="d.state === 'unknown'" class="text-warning mb-1 networks-unknown">Networks unknown: the interface lists of this router were not read.</p>
           <table v-else-if="d.lists.length" class="table table-sm table-stack list-table">
             <thead><tr><th>List</th><th>VLANs</th><th>SSIDs</th><th>Interfaces</th><th>Network</th></tr></thead>
@@ -137,6 +146,7 @@ export default {
       createName: '',
       plan: null,
       busy: false,
+      refreshing: false,
       error: '',
     };
   },
@@ -180,6 +190,13 @@ export default {
     warnMissing(n) {
       return n.rules ? n.missing_on : [];
     },
+    unlisted(device) {
+      return this.data.devices.find(d => d.name === device).unlisted;
+    },
+    // a mapped list that no datapath on its router sets: rules on it may match nothing
+    emptyLists(n) {
+      return n.members.filter(m => m.state === 'ok' && !m.vlan_ids.length && !m.ssids.length && !m.interfaces.length);
+    },
     // a proposal's pre-selection; kept for rows the user already changed
     preselect(proposals) {
       const choice = {};
@@ -197,11 +214,26 @@ export default {
     load() {
       return loadNetworks()
         .then(data => {
+          const saved = Object.fromEntries((this.data ? this.data.networks : []).map(n => [n.id, n.name]));
+          // a name typed but not saved stays
+          this.renames = Object.fromEntries(data.networks.map(n => [n.id, n.id in saved && this.renames[n.id] !== saved[n.id] ? this.renames[n.id] : n.name]));
           this.data = data;
           this.preselect(data.proposals);
-          this.renames = Object.fromEntries(data.networks.map(n => [n.id, n.name]));
         })
         .catch(error => { this.error = errorText(error); });
+    },
+    // rereads every router (seconds), then the page
+    refresh() {
+      this.busy = true;
+      this.refreshing = true;
+      this.error = '';
+      return axios.get('/api/candidates/refresh')
+        .then(() => this.load())
+        .catch(error => {
+          console.error(error);
+          this.error = errorText(error);
+        })
+        .finally(() => { this.busy = false; this.refreshing = false; });
     },
     // one DB-only change, then the page and the shared names are reloaded
     send(url, body) {

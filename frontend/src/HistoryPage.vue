@@ -3,7 +3,7 @@
     <div>
       <h1>History</h1>
       <p class="text-muted">The ACL of every router (and the master list) as it was just before each change.</p>
-      <div v-if="error" class="alert alert-danger error">{{ error }}</div>
+      <div v-if="error" ref="error" class="alert alert-danger error">{{ error }}</div>
       <div v-if="done" class="alert alert-success done">{{ done }}</div>
       <table class="table table-striped history-table table-stack">
         <thead><tr><th>Time</th><th>Change</th><th>Rules</th><th></th></tr></thead>
@@ -30,7 +30,7 @@
       </div>
 
       <div v-if="viewed" class="viewed mb-4">
-        <h4>{{ formatTime(viewed.time) }} &mdash; {{ viewed.trigger.summary }}</h4>
+        <h4 ref="heading" tabindex="-1">{{ formatTime(viewed.time) }} &mdash; {{ viewed.trigger.summary }}</h4>
         <h5>Compared with now</h5>
         <p v-if="viewed.master === null" class="text-muted no-master">This snapshot has no master list (it predates it).</p>
         <div v-for="entry in viewed.diff.devices" :key="entry.device" class="diff-device mb-2">
@@ -113,9 +113,21 @@ export default {
       this.busy = true;
       this.error = '';
       return Promise.all([axios.get(`/api/history/${item.id}`), axios.get(`/api/history/${item.id}/diff`)])
-        .then(([snapshot, diff]) => { this.viewed = { ...snapshot.data, diff: diff.data }; })
-        .catch(error => { this.error = errorText(error); })
+        .then(([snapshot, diff]) => {
+          this.viewed = { ...snapshot.data, diff: diff.data };
+          return this.$nextTick(() => {
+            this.$refs.heading.scrollIntoView({ block: 'start' });
+            this.$refs.heading.focus({ preventScroll: true });
+          });
+        })
+        .catch(error => this.showError(error))
         .finally(() => { this.busy = false; });
+    },
+
+    // the error sits above the table: a failure after a click on a low row would otherwise go unseen
+    showError(error) {
+      this.error = errorText(error);
+      return this.$nextTick(() => this.$refs.error.scrollIntoView({ block: 'nearest' }));
     },
 
     openRollback(item) {
@@ -145,7 +157,7 @@ export default {
           const choices = fresh.choices || names;
           this.plan = { id, title, choices, devices: fresh.devices || [...names], hasMaster, restoreMaster, preview: response.data };
         })
-        .catch(error => { this.error = errorText(error); })
+        .catch(error => this.showError(error))
         .finally(() => { this.busy = false; });
     },
 
@@ -169,7 +181,7 @@ export default {
             return;
           }
           this.plan = null;
-          this.error = errorText(error);
+          this.showError(error);
           return this.load(0);
         })
         .finally(() => { this.busy = false; });
@@ -177,3 +189,10 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+/* keep a scrolled-to heading or error clear of the sticky app header */
+.viewed h4, .error {
+  scroll-margin-top: 6rem;
+}
+</style>

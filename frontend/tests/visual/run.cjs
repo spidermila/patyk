@@ -822,6 +822,42 @@ const PROBES = {
       await p.screenshot({ path: path.join(OUT, `${scheme}-history-open-${name}.png`), fullPage: true });
       await ctx.close();
     }
+    for (const [name, width] of [['375', 375], ['1280', 1280]]) {
+      // a full page of 50 snapshots puts the viewed panel and the error far below the fold: they must be brought into view, clear of the sticky header
+      const ctx = await newCtx({ viewport: { width, height: 800 } });
+      const p = await ctx.newPage();
+      const rows = Array.from({ length: 50 }, (_, i) => ({ ...HISTORY[0], id: `id${i + 1}` }));
+      await p.route('**/api/**', r => {
+        const u = r.request().url().split('?')[0];
+        if (u.endsWith('/api/history')) return r.fulfill({ json: rows, headers: { 'x-total-count': '50' } });
+        if (u.includes('/api/history/id49')) return r.fulfill({ status: 404, json: { error: 'snapshot not found' } });
+        return r.fulfill(fixture(u.replace(/\/id\d+/, '/id1')));
+      });
+      await p.route('**/socket.io/**', r => r.abort());
+      await p.goto(url.replace('/ACL', '/history'));
+      await p.waitForSelector('.history-table tbody tr:nth-child(50)');
+      // smooth scrolling is on: wait until the page has stopped moving
+      const settle = () => p.evaluate(() => new Promise(done => { let last = -1, still = 0; const tick = () => { still = scrollY === last ? still + 1 : 0; last = scrollY; still >= 5 ? done() : requestAnimationFrame(tick); }; tick(); }));
+      const seen = () => p.evaluate(() => {
+        const h = document.querySelector('.viewed h4');
+        const r = h.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight, focused: document.activeElement === h };
+      });
+      const ok = v => v.top >= v.header && v.bottom <= v.vh && v.focused;
+      for (const [label, index] of [['first', 0], ['last', 49]]) {
+        await p.locator('.history-table .view').nth(index).click();
+        await p.waitForSelector('.viewed h4');
+        await settle();
+        const v = await seen();
+        check(ok(v), `${scheme} /history @${width}: View on the ${label} of 50 rows brings the panel heading into view and focuses it (top ${v.top.toFixed(0)}, header bottom ${v.header.toFixed(0)}, viewport ${v.vh}, focused ${v.focused})`);
+      }
+      await p.locator('.history-table .view').nth(48).click();
+      await p.waitForSelector('.error');
+      await settle();
+      const e = await p.evaluate(() => { const r = document.querySelector('.error').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight }; });
+      check(e.top >= e.header && e.bottom <= e.vh, `${scheme} /history @${width}: a failed View on a low row brings the error into view (top ${e.top.toFixed(0)}, header bottom ${e.header.toFixed(0)}, viewport ${e.vh})`);
+      await ctx.close();
+    }
     for (const route of ['/', '/ACL', '/acl/raw']) {
       for (const width of [280, 300, 320, 360, 375, 414, 768, 1280]) {
         // the MAC check row sizes to a MAC, it is not stretched across the page

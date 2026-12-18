@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import axios from 'axios'
 import HistoryPage from '@/HistoryPage.vue'
@@ -34,9 +34,9 @@ function serve(items = [S1, S2], total = items.length) {
   })
 }
 
-async function mountPage(items, total) {
+async function mountPage(items, total, attach = false) {
   serve(items, total)
-  const w = mount(HistoryPage, { global: { stubs: { RouterLink: RouterLinkStub }, components: {} } })
+  const w = mount(HistoryPage, { attachTo: attach ? document.body : undefined, global: { stubs: { RouterLink: RouterLinkStub }, components: {} } })
   await flushPromises()
   return w
 }
@@ -97,8 +97,10 @@ describe('HistoryPage list', () => {
 })
 
 describe('HistoryPage view', () => {
+  beforeEach(() => Element.prototype.scrollIntoView.mockClear())
+
   async function view(items) {
-    const w = await mountPage(items)
+    const w = await mountPage(items, undefined, true)
     await w.find('.view').trigger('click')
     await flushPromises()
     return w
@@ -125,6 +127,22 @@ describe('HistoryPage view', () => {
     expect(w.find('.viewed h4').text()).toContain(shown(S1.time))
   })
 
+  it('scrolls the heading of the panel into view and focuses it, also when another snapshot is viewed', async () => {
+    const w = await view()
+    const heading = () => w.find('.viewed h4').element
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([heading()])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    expect(heading().getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(heading())
+    document.activeElement.blur()
+    await w.findAll('.view')[1].trigger('click')
+    await flushPromises()
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2)
+    expect(Element.prototype.scrollIntoView.mock.contexts[1]).toBe(heading())
+    expect(document.activeElement).toBe(heading())
+    w.unmount()
+  })
+
   it('says when the snapshot has no master', async () => {
     axios.get.mockImplementation(url => Promise.resolve(
       url === '/api/history' ? { data: [S2], headers: { 'x-total-count': '1' } }
@@ -145,10 +163,14 @@ describe('HistoryPage view', () => {
     await w.find('.view').trigger('click')
     await flushPromises()
     expect(text(w, '.error')).toBe('snapshot not found')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
   })
 })
 
 describe('HistoryPage rollback', () => {
+  beforeEach(() => Element.prototype.scrollIntoView.mockClear())
+
   async function open(preview = PREVIEW, item = 0, items) {
     const w = await mountPage(items)
     axios.post.mockResolvedValueOnce({ data: preview })
@@ -223,6 +245,7 @@ describe('HistoryPage rollback', () => {
     await w.find('.rollback').trigger('click')
     await flushPromises()
     expect(text(w, '.error')).toBe('snapshot not found')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
     expect(w.findComponent(PlanDialog).exists()).toBe(false)
   })
 
@@ -274,6 +297,7 @@ describe('HistoryPage rollback', () => {
     await flushPromises()
     expect(w.findComponent(PlanDialog).exists()).toBe(false)
     expect(text(w, '.error')).toContain('r1 (router error)')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
     expect(axios.get).toHaveBeenCalledWith('/api/history', { params: { limit: 50, offset: 0 } })
   })
 

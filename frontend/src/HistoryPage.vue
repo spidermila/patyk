@@ -3,7 +3,7 @@
     <div>
       <h1>History</h1>
       <p class="text-muted">The ACL of every router (and the master list) as it was just before each change.</p>
-      <div v-if="error" ref="error" class="alert alert-danger error">{{ error }}</div>
+      <div v-if="error" ref="error" tabindex="-1" class="alert alert-danger error">{{ error }}</div>
       <div v-if="done" class="alert alert-success done">{{ done }}</div>
       <table class="table table-striped history-table table-stack">
         <thead><tr><th>Time</th><th>Change</th><th>Rules</th><th></th></tr></thead>
@@ -105,7 +105,7 @@ export default {
           this.total = Number(response.headers['x-total-count']);
           this.offset = offset;
         })
-        .catch(error => { this.error = errorText(error); })
+        .catch(error => this.showError(error))
         .finally(() => { this.busy = false; });
     },
 
@@ -116,18 +116,23 @@ export default {
         .then(([snapshot, diff]) => {
           this.viewed = { ...snapshot.data, diff: diff.data };
           return this.$nextTick(() => {
-            this.$refs.heading.scrollIntoView({ block: 'start' });
-            this.$refs.heading.focus({ preventScroll: true });
+            // the page may have been left while the snapshot loaded
+            this.$refs.heading?.scrollIntoView({ block: 'start' });
+            this.$refs.heading?.focus({ preventScroll: true });
           });
         })
         .catch(error => this.showError(error))
         .finally(() => { this.busy = false; });
     },
 
-    // the error sits above the table: a failure after a click on a low row would otherwise go unseen
+    // the error sits above the table: a failure after a click on a low row would otherwise go unseen.
+    // Focus it too: a closing dialog would otherwise refocus its opener and scroll back to the low row
     showError(error) {
       this.error = errorText(error);
-      return this.$nextTick(() => this.$refs.error.scrollIntoView({ block: 'nearest' }));
+      return this.$nextTick(() => {
+        this.$refs.error?.scrollIntoView({ block: 'nearest' });
+        this.$refs.error?.focus({ preventScroll: true });
+      });
     },
 
     openRollback(item) {
@@ -157,7 +162,11 @@ export default {
           const choices = fresh.choices || names;
           this.plan = { id, title, choices, devices: fresh.devices || [...names], hasMaster, restoreMaster, preview: response.data };
         })
-        .catch(error => this.showError(error))
+        .catch(error => {
+          // an error behind the open dialog would go unseen
+          this.plan = null;
+          return this.showError(error);
+        })
         .finally(() => { this.busy = false; });
     },
 

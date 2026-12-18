@@ -837,7 +837,7 @@ const PROBES = {
       await p.goto(url.replace('/ACL', '/history'));
       await p.waitForSelector('.history-table tbody tr:nth-child(50)');
       // smooth scrolling is on: wait until the page has stopped moving
-      const settle = () => p.evaluate(() => new Promise(done => { let last = -1, still = 0; const tick = () => { still = scrollY === last ? still + 1 : 0; last = scrollY; still >= 5 ? done() : requestAnimationFrame(tick); }; tick(); }));
+      const settle = page => (page || p).evaluate(() => new Promise(done => { let last = -1, still = 0; const tick = () => { still = scrollY === last ? still + 1 : 0; last = scrollY; still >= 5 ? done() : requestAnimationFrame(tick); }; tick(); }));
       const seen = () => p.evaluate(() => {
         const h = document.querySelector('.viewed h4');
         const r = h.getBoundingClientRect();
@@ -856,6 +856,36 @@ const PROBES = {
       await settle();
       const e = await p.evaluate(() => { const r = document.querySelector('.error').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight }; });
       check(e.top >= e.header && e.bottom <= e.vh, `${scheme} /history @${width}: a failed View on a low row brings the error into view (top ${e.top.toFixed(0)}, header bottom ${e.header.toFixed(0)}, viewport ${e.vh})`);
+      // a failed rollback from a low row: a failed apply (the list reload is slow, so the closing dialog's focus return runs while it is busy) and a failed re-preview inside the open dialog
+      for (const mode of ['apply', 're-preview']) {
+        const q = await ctx.newPage();
+        let lists = 0, posts = 0;
+        await q.route('**/api/**', async r => {
+          const u = r.request().url().split('?')[0];
+          if (u.endsWith('/api/history')) {
+            if (++lists > 1) await new Promise(done => setTimeout(done, 400));
+            return r.fulfill({ json: rows, headers: { 'x-total-count': '50' } });
+          }
+          if (u.endsWith('/rollback')) {
+            if (++posts > 1) return r.fulfill({ status: 502, json: { error: 'router error' } });
+            return r.fulfill({ json: { ...SYNC, state: 's1', warnings: [], master_changes: [], verdict_changes: [], devices: [{ device: 'ccr', ops: [{ cmd: '/x' }], verdict_changes: [] }, { device: 'ax3', ops: [{ cmd: '/y' }], verdict_changes: [] }] } });
+          }
+          return r.fulfill(fixture(u.replace(/\/id\d+/, '/id1')));
+        });
+        await q.route('**/socket.io/**', r => r.abort());
+        await q.goto(url.replace('/ACL', '/history'));
+        await q.waitForSelector('.history-table tbody tr:nth-child(50)');
+        await q.locator('.history-table .rollback').nth(48).click();
+        await q.waitForSelector('.plan-dialog .pick-device');
+        if (mode === 'apply') await q.click('.plan-dialog .confirm');
+        else await q.locator('.plan-dialog .pick-device').nth(0).click();
+        await q.waitForSelector('.error');
+        await q.waitForTimeout(1500);
+        await settle(q);
+        const f = await q.evaluate(() => { const el = document.querySelector('.error'); const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight, hit: !!document.elementFromPoint(r.left + 20, (r.top + r.bottom) / 2)?.closest('.error'), dialog: !!document.querySelector('.plan-dialog'), focused: document.activeElement === el }; });
+        check(f.top >= f.header && f.bottom <= f.vh && f.hit && !f.dialog && f.focused, `${scheme} /history @${width}: a failed rollback ${mode} from a low row leaves the error in view, focused and not behind a dialog (top ${f.top.toFixed(0)}, header bottom ${f.header.toFixed(0)}, viewport ${f.vh}, visible ${f.hit}, dialog open ${f.dialog}, focused ${f.focused})`);
+        await q.close();
+      }
       await ctx.close();
     }
     for (const route of ['/', '/ACL', '/acl/raw']) {

@@ -291,7 +291,7 @@ describe('NetworksPage empty interface list', () => {
   it('names the router, the list and the unlisted VLANs of that router', async () => {
     const w = await mountPage(withMembers([EMPTY_MEMBER()]))
     expect(w.findAll('.empty-list').map(p => p.text())).toEqual([
-      'No datapath on ccr sets the interface list guests, so rules on it may match nothing there (VLANs without an interface list: 300 (cam), 301). Set interface-list on the datapath.',
+      'Patyk found no VLAN, SSID or AP interface for the interface list guests on ccr, so rules on it may match nothing there (VLANs without an interface list: 300 (cam), 301). Check that interface-list is set on the datapath.',
     ])
     expect(w.find('.member-state').text()).toBe('no VLAN or SSID: no datapath assigns this list')
   })
@@ -300,7 +300,7 @@ describe('NetworksPage empty interface list', () => {
     const body = withMembers([EMPTY_MEMBER()], [])
     body.networks[0].rules = 0
     const w = await mountPage(body)
-    expect(w.find('.empty-list').text()).toBe('No datapath on ccr sets the interface list guests, so rules on it may match nothing there. Set interface-list on the datapath.')
+    expect(w.find('.empty-list').text()).toBe('Patyk found no VLAN, SSID or AP interface for the interface list guests on ccr, so rules on it may match nothing there. Check that interface-list is set on the datapath.')
   })
 
   it('has no line for a list with a VLAN, an SSID or an interface, nor for a stale or unknown member', async () => {
@@ -310,6 +310,7 @@ describe('NetworksPage empty interface list', () => {
       EMPTY_MEMBER({ list: 'c', interfaces: ['w1'] }),
       EMPTY_MEMBER({ list: 'd', state: 'stale' }),
       EMPTY_MEMBER({ list: 'e', state: 'unknown' }),
+      EMPTY_MEMBER({ list: 'f', state: 'gone' }),
     ]))
     expect(w.find('.empty-list').exists()).toBe(false)
   })
@@ -353,6 +354,8 @@ describe('NetworksPage refresh', () => {
   it('names a router whose read failed until a good refresh, and clears an old error', async () => {
     const w = await mountPage(FAILED)
     expect(w.findAll('.read-failed').map(p => p.text())).toEqual(['Reading ccr failed at the last refresh; its data may be old.'])
+    expect(w.find('[role=status] .read-failed').exists()).toBe(true)
+    expect(w.find('.routers .read-failed').exists()).toBe(false)
     route(() => BODY, () => Promise.reject({ message: 'bad' }))
     await w.find('.refresh').trigger('click')
     await flushPromises()
@@ -401,6 +404,53 @@ describe('NetworksPage refresh', () => {
     await flushPromises()
     expect(w.find('.network-name').element.value).toBe('Saved')
     expect(w.find('.rename').attributes('disabled')).toBeDefined()
+  })
+  it('follows a proposal that changed for a row the user did not touch', async () => {
+    const first = { ...BODY, proposals: [proposal('ccr', 'guests', 'new', { new: 'guests' }, { vlan_ids: [], ssids: [] })], pending: 1 }
+    const w = await mountPage(first)
+    expect(w.find('.choice').element.value).toBe('new')
+    route(() => ({ ...BODY, proposals: [proposal('ccr', 'guests', 'same_vlan', 1)], pending: 1 }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.choice').element.value).toBe('id:1')
+    expect(w.find('.new-name').exists()).toBe(false)
+    post()
+    await w.find('.confirm-all').trigger('click')
+    expect(lastPost()).toEqual(['/api/networks/confirm', { items: [{ device: 'ccr', list: 'guests', network: 1 }] }])
+  })
+
+  it('drops a chosen network that no longer exists, keeps a changed choice of one that does', async () => {
+    const two = { ...PROPOSED, proposals: [PROPOSED.proposals[0], PROPOSED.proposals[1]], pending: 2 }
+    const w = await mountPage(two)
+    await w.findAll('.choice')[0].setValue('id:2')
+    await w.findAll('.choice')[1].setValue('id:1')
+    route(() => ({ ...two, networks: [BODY.networks[0]] }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.findAll('.choice').map(s => s.element.value)).toEqual(['new', 'id:1'])
+  })
+
+  it('shows a rename typed with spaces as saved', async () => {
+    const w = await mountPage()
+    await w.find('.network-name').setValue('  Hosté ')
+    post()
+    route(() => ({ ...BODY, networks: [{ ...BODY.networks[0], name: 'Hosté' }, BODY.networks[1]] }))
+    await w.find('.rename').trigger('click')
+    await flushPromises()
+    expect(w.find('.network-name').element.value).toBe('Hosté')
+    route(() => ({ ...BODY, networks: [{ ...BODY.networks[0], name: 'Elsewhere' }, BODY.networks[1]] }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.network-name').element.value).toBe('Elsewhere')
+  })
+
+  it('shows the error of a page load that fails after a good refresh, and is usable again', async () => {
+    const w = await mountPage()
+    route(() => { throw Object.assign(new Error('down'), { response: { data: { error: 'late' } } }) })
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('late')
+    expect(w.find('.refresh').attributes('disabled')).toBeUndefined()
   })
 })
 

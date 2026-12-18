@@ -10,6 +10,9 @@
     </div>
     <p class="text-muted">A network is a name for the interface list that rules use; each router has its own list for it. VLANs and SSIDs are shown to help you match the lists of different routers.</p>
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
+    <div role="status">
+      <p v-for="d in readFailed" :key="d.name" class="text-warning mb-1 read-failed">Reading {{ d.name }} failed at the last refresh; its data may be old.</p>
+    </div>
     <template v-if="data">
       <div v-if="data.proposals.length" class="proposals mb-4">
         <h2 class="h4">To confirm <span class="badge bg-warning text-dark pending-count">{{ data.pending }}</span></h2>
@@ -58,7 +61,7 @@
             <small v-if="n.rules" class="text-muted rules-count">{{ n.rules }} master {{ n.rules === 1 ? 'rule uses' : 'rules use' }} it</small>
           </div>
           <p v-for="d in warnMissing(n)" :key="d" class="text-warning mb-1 missing-on">Not on {{ d }}: master rules on this network are not written there.</p>
-          <p v-for="m in emptyLists(n)" :key="m.device + '|' + m.list" class="text-warning mb-1 empty-list">No datapath on {{ m.device }} sets the interface list {{ m.list }}, so rules on it may match nothing there<template v-if="unlisted(m.device).length"> (VLANs without an interface list: {{ unlisted(m.device).map(u => u.ssids.length ? `${u.vlan_id} (${u.ssids.join(', ')})` : u.vlan_id).join(', ') }})</template>. Set interface-list on the datapath.</p>
+          <p v-for="m in emptyLists(n)" :key="m.device + '|' + m.list" class="text-warning mb-1 empty-list">{{ emptyText(m) }}</p>
           <table v-if="n.members.length" class="table table-sm table-stack mb-0 member-table">
             <thead><tr><th>Router</th><th>List</th><th>VLANs</th><th>SSIDs</th><th>State</th><th>Move</th><th></th></tr></thead>
             <tbody>
@@ -87,7 +90,6 @@
         <h2 class="h4">Routers</h2>
         <div v-for="d in data.devices" :key="d.name" class="router mb-3">
           <h3 class="h5">{{ d.name }}</h3>
-          <p v-if="d.read_failed" class="text-warning mb-1 read-failed">Reading {{ d.name }} failed at the last refresh; its data may be old.</p>
           <p v-if="d.state === 'unknown'" class="text-warning mb-1 networks-unknown">Networks unknown: the interface lists of this router were not read.</p>
           <table v-else-if="d.lists.length" class="table table-sm table-stack list-table">
             <thead><tr><th>List</th><th>VLANs</th><th>SSIDs</th><th>Interfaces</th><th>Network</th></tr></thead>
@@ -101,7 +103,7 @@
               </tr>
             </tbody>
           </table>
-          <p v-for="u in d.unlisted" :key="u.vlan_id" class="text-warning mb-1 unlisted">VLAN {{ u.vlan_id }}<template v-if="u.ssids.length"> ({{ u.ssids.join(', ') }})</template> has no interface list on {{ d.name }}.</p>
+          <p v-for="u in d.unlisted" :key="u.vlan_id" class="text-warning mb-1 unlisted">VLAN {{ vlanLabel(u) }} has no interface list on {{ d.name }}.</p>
         </div>
       </div>
 
@@ -151,6 +153,9 @@ export default {
     };
   },
   computed: {
+    readFailed() {
+      return this.data ? this.data.devices.filter(d => d.read_failed) : [];
+    },
     groups() {
       return this.data.devices
         .map(d => ({ device: d.name, isNew: d.state === 'new', items: this.data.proposals.filter(p => p.device === d.name) }))
@@ -190,23 +195,36 @@ export default {
     warnMissing(n) {
       return n.rules ? n.missing_on : [];
     },
-    unlisted(device) {
-      return this.data.devices.find(d => d.name === device).unlisted;
+    vlanLabel(u) {
+      return u.ssids.length ? `${u.vlan_id} (${u.ssids.join(', ')})` : String(u.vlan_id);
+    },
+    emptyText(m) {
+      const unlisted = this.data.devices.find(d => d.name === m.device).unlisted;
+      const likely = unlisted.length ? ` (VLANs without an interface list: ${unlisted.map(this.vlanLabel).join(', ')})` : '';
+      return `Patyk found no VLAN, SSID or AP interface for the interface list ${m.list} on ${m.device}, so rules on it may match nothing there${likely}. Check that interface-list is set on the datapath.`;
     },
     // a mapped list that no datapath on its router sets: rules on it may match nothing
     emptyLists(n) {
       return n.members.filter(m => m.state === 'ok' && !m.vlan_ids.length && !m.ssids.length && !m.interfaces.length);
     },
-    // a proposal's pre-selection; kept for rows the user already changed
-    preselect(proposals) {
+    // a proposal's pre-selection; a row the user changed keeps its choice and name, unless its network is gone
+    preselect(proposals, networks) {
+      const pick = p => {
+        const net = p.network;
+        return [net === null ? '' : typeof net === 'object' ? 'new' : 'id:' + net, net && typeof net === 'object' ? net.new : ''];
+      };
+      const was = Object.fromEntries((this.data ? this.data.proposals : []).map(p => [this.key(p), pick(p)]));
       const choice = {};
       const newName = {};
       proposals.forEach(p => {
         const k = this.key(p);
+        const [dChoice, dName] = pick(p);
+        const [wChoice, wName] = was[k] || ['', ''];
         const old = this.choice[k];
-        const net = p.network;
-        choice[k] = old || (net === null ? '' : typeof net === 'object' ? 'new' : 'id:' + net);
-        newName[k] = this.newName[k] || (net && typeof net === 'object' ? net.new : '');
+        const kept = old !== undefined && old !== wChoice && (!old.startsWith('id:') || networks.some(n => 'id:' + n.id === old));
+        choice[k] = kept ? old : dChoice;
+        const oldName = this.newName[k];
+        newName[k] = oldName !== undefined && oldName !== wName ? oldName : dName;
       });
       this.choice = choice;
       this.newName = newName;
@@ -216,9 +234,12 @@ export default {
         .then(data => {
           const saved = Object.fromEntries((this.data ? this.data.networks : []).map(n => [n.id, n.name]));
           // a name typed but not saved stays
-          this.renames = Object.fromEntries(data.networks.map(n => [n.id, n.id in saved && this.renames[n.id] !== saved[n.id] ? this.renames[n.id] : n.name]));
+          this.renames = Object.fromEntries(data.networks.map(n => {
+            const typed = n.id in saved ? this.renames[n.id].trim() : n.name;
+            return [n.id, typed !== saved[n.id] && typed !== n.name ? this.renames[n.id] : n.name];
+          }));
+          this.preselect(data.proposals, data.networks);
           this.data = data;
-          this.preselect(data.proposals);
         })
         .catch(error => { this.error = errorText(error); });
     },

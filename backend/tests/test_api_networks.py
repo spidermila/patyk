@@ -345,15 +345,55 @@ def test_ac11_a_failed_network_read_keeps_the_rows_and_the_mappings(cap):
     assert named(client, 'guests')['members'][1]['state'] == 'ok'
 
 
-def test_a_router_with_a_failed_refresh_is_read_failed_until_a_good_one(cap):
+def read_failed(client):
+    return [d['read_failed'] for d in get(client)['devices']]
+
+
+def test_a_router_that_was_not_read_is_read_failed_until_a_good_refresh(cap):
     client, fake = cap
-    assert [d['read_failed'] for d in get(client)['devices']] == [False, False]
+    assert read_failed(client) == [False, False]
     fake.down_on_read = {'r2'}
     refresh(client)
-    assert [d['read_failed'] for d in get(client)['devices']] == [False, True]
+    assert read_failed(client) == [False, True]
     fake.down_on_read = set()
     refresh(client)
-    assert [d['read_failed'] for d in get(client)['devices']] == [False, False]
+    assert read_failed(client) == [False, False]
+
+
+def test_a_network_table_that_failed_makes_read_failed(cap):
+    client, fake = cap
+    fake.poll_err = {('r2', 'dp')}
+    refresh(client)
+    assert read_failed(client) == [False, True]
+    fake.poll_err = set()
+    refresh(client)
+    assert read_failed(client) == [False, False]
+
+
+def test_a_missing_acl_makes_read_failed(cap):
+    client, fake = cap
+    fake.poll_err = {('r2', 'acl')}
+    refresh(client)
+    assert read_failed(client) == [False, True]
+
+
+def test_an_acl_fetch_outside_refresh_does_not_change_read_failed(cap):
+    client, fake = cap
+    confirm_all(client)
+    assert post(
+        client, '/api/master/import',
+        {'choices': {}},
+    ).status_code == 200
+    fake.down_on_read = {'r2'}
+    refresh(client)
+    fake.down_on_read = set()
+    preview = post(client, '/api/networks/link', {'dry_run': True})
+    assert preview.status_code == 200
+    assert read_failed(client) == [False, True]
+    refresh(client)
+    fake.down_on_read = {'r2'}
+    post(client, '/api/networks/link', {'dry_run': True})
+    assert read_failed(client) == [False, False]
 
 
 def test_ac9_a_reimport_keeps_the_networks_and_lists_the_new_device_as_new(

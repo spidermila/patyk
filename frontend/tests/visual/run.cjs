@@ -131,7 +131,7 @@ const NETWORKS = {
   devices: [
     { name: 'ccr', state: 'ok', lists: [LIST('guests', { network: 1, mapped: true }), LIST('IOT', { vlan_ids: [190], ssids: ['mynet-iot'], interfaces: ['a', 'b'], network: 2, mapped: true }), LIST('LAN', { mapped: 'ignored' })], unlisted: [{ vlan_id: 141, ssids: ['mynet-obstacle'] }] },
     { name: 'ax2', state: 'new', lists: [LIST('private', { vlan_ids: [131], ssids: ['mynet2g'] }), LIST('cams', { vlan_ids: [300], ssids: ['cam'] }), LIST('haven', { vlan_ids: [141], ssids: ['mynet-obstacle'] })], unlisted: [] },
-    { name: 'ax3', state: 'unknown', lists: [], unlisted: [] },
+    { name: 'ax3', state: 'unknown', lists: [], unlisted: [], read_failed: true },
   ],
   proposals: [
     PROPOSAL('ax2', 'private', 'new', { new: 'private' }, { vlan_ids: [131], ssids: ['mynet2g'] }),

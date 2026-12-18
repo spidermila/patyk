@@ -73,6 +73,13 @@ def test_a_failed_insight_section_is_logged_like_a_partial_poll(env):
     assert 'r2 - partial' not in text
 
 
+def test_a_failed_network_table_is_logged_in_the_partial_line(env):
+    client, fake = env
+    fake.poll_err = {('r1', 'dp'), ('r1', 'ap')}
+    client.get('/api/candidates/refresh', headers=AUTH)
+    assert 'r1 - partial: ap, dp' in log_text()
+
+
 def test_an_unreachable_router_fails_both_sections_and_the_other_is_read(env):
     client, fake = env
     fake.down_on_read = {'r2'}

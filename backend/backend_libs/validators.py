@@ -1,3 +1,4 @@
+import ipaddress
 import re
 
 MAC_RE = re.compile(
@@ -14,6 +15,13 @@ IFACE_RE = re.compile(r'[\w.\-]+')
 NET_TOKEN_RE = re.compile(r'@[1-9][0-9]*')
 ACTIONS = ('accept', 'reject')
 MAX_COMMENT = 200
+MAX_DEVICE_NAME = 40  # int: characters
+MAX_HOSTNAME = 253  # int: characters
+MAX_PORT = 65535  # int
+DEVICE_TYPES = ('capsman', 'wifi')  # tuple[str, ...]
+HOSTNAME_RE = re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*')
+# no `+`: RouterOS reads it as the start of console flags
+USERNAME_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
 
 
 def _text(value: object, what: str) -> str:
@@ -95,3 +103,65 @@ def flag(value: object, what: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f'{what} must be a boolean')
     return value
+
+
+def device_name(value: object) -> str:
+    v = _text(value, 'name').strip()
+    if not 0 < len(v) <= MAX_DEVICE_NAME or not v.isprintable():
+        raise ValueError(
+            f'name must be 1 to {MAX_DEVICE_NAME} printable characters',
+        )
+    if not v[0].isalnum():
+        raise ValueError('name must start with a letter or digit')
+    if '/' in v or '|' in v:
+        raise ValueError('name must not contain / or |')
+    if v.casefold() == 'master':  # the master's row in the MAC check
+        raise ValueError('name master is reserved')
+    return v
+
+
+def device_address(value: object) -> str:
+    v = _text(value, 'address')
+    try:
+        ip = ipaddress.ip_address(v)
+    except ValueError:
+        if (
+            len(v) <= MAX_HOSTNAME and HOSTNAME_RE.fullmatch(v)
+            # digits and dots are a mistyped IPv4, not a host name
+            and v.strip('0123456789.')
+        ):
+            return v
+    else:
+        if not getattr(ip, 'scope_id', None):
+            return v
+    raise ValueError('address must be an IPv4 or IPv6 address or a host name')
+
+
+def device_port(value: object) -> int | None:
+    if value is None:
+        return None
+    if (
+        not isinstance(value, int) or isinstance(value, bool)
+        or not 0 < value <= MAX_PORT
+    ):
+        raise ValueError(f'port must be a whole number from 1 to {MAX_PORT}')
+    return value
+
+
+def device_username(value: object) -> str | None:
+    """None (or empty) means the global username."""
+    if value is None or value == '':
+        return None
+    v = _text(value, 'username')
+    if not USERNAME_RE.fullmatch(v):
+        raise ValueError(
+            'username must be 1 to 64 characters of A-Z a-z 0-9 . _ -',
+        )
+    return v
+
+
+def device_type(value: object) -> str:
+    v = _text(value, 'type')
+    if v not in DEVICE_TYPES:
+        raise ValueError('type must be capsman or wifi')
+    return v

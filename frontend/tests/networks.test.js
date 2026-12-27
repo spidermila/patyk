@@ -53,6 +53,10 @@ describe('errorText', () => {
 })
 
 describe('ERRORS', () => {
+  it('does not advise linking two rules that differ in disabled without making them agree', () => {
+    expect(ERRORS.makes_twin_rules).toContain('make them agree before linking')
+  })
+
   it('has a sentence for every code the networks api returns to the page', () => {
     expect(Object.keys(ERRORS).sort()).toEqual([
       'makes_twin_rules', 'network_in_use', 'network_name_invalid', 'network_name_taken', 'network_not_found', 'network_taken_on_device',

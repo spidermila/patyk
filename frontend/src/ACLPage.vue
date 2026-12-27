@@ -80,7 +80,7 @@
                 </button>
               </td>
               <td v-for="device in master.devices" :key="device">
-                <span :class="['badge', 'status', stateBadge(stateOf(rule, device))]" :title="stateOf(rule, device).fields ? stateOf(rule, device).fields.join(', ') : ''">
+                <span :class="['badge', 'status', { twin: stateOf(rule, device).state === 'twin' }, stateBadge(stateOf(rule, device))]" :title="stateOf(rule, device).fields ? stateOf(rule, device).fields.join(', ') : ''">
                   {{ shortStateText(stateOf(rule, device), numbers[stateOf(rule, device).of]) }}<template v-if="stateOf(rule, device).fields"> ({{ stateOf(rule, device).fields.join(', ') }})</template>
                 </span>
                 <small v-if="stateOf(rule, device).last_used !== undefined" class="last-used d-block text-muted">{{ lastUsedText(stateOf(rule, device)) }}</small>
@@ -509,6 +509,12 @@ export default {
 @media (max-width: 576px) {
   .master-table .rule-name {
     max-width: 8rem;
+  }
+  /* fits beside the sticky columns of a 375px phone */
+  .master-table .status.twin {
+    max-width: 7.5rem;
+    text-align: left;
+    white-space: normal;
   }
 }
 .master-table .grip {

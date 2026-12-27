@@ -27,6 +27,6 @@ export const ERRORS = {
   network_name_invalid: 'A network name has 1 to 40 characters.',
   network_taken_on_device: 'That router already has another list in this network.',
   network_in_use: 'Master rules still use this network.',
-  makes_twin_rules: 'This would make two master rules the same rule on a router; link them first.',
+  makes_twin_rules: 'This would make two master rules the same rule on a router; link them first (if one is disabled and the other is not, make them agree before linking).',
   network_not_found: 'That network no longer exists.',
 };

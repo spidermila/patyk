@@ -186,6 +186,10 @@ describe('Candidates', () => {
       delete names['@1']
     })
 
+    it.each([['401', 'Unauthorized Access'], ['500', '<!doctype html><title>500 Internal Server Error</title>']])('uses the message for a %s body without an error key', async (_status, body) => {
+      expect(await text(httpError(body))).toBe('Request failed')
+    })
+
     it('uses only data.error for empty results', async () => {
       expect(await text(httpError({ error: 'bad', results: [] }))).toBe('bad')
     })

@@ -583,6 +583,22 @@ const PROBES = {
       check(m.legendImg !== 'none', `legend disabled sample keeps its hatch (${m.legendImg.slice(0, 30)})`);
       check(m.unreachable === 'line-through', `fully unreachable rule name is struck through (${m.unreachable})`);
       await p.screenshot({ path: path.join(OUT, `${scheme}-acl-${name}.png`), fullPage: true });
+      if (width === 375) {
+        // scrolled to just past the sticky columns, the whole twin badge must be on screen and unobscured
+        const twins = await p.evaluate(() => [...document.querySelectorAll('.master-table .badge')].filter(b => /twin of|disagrees with/.test(b.textContent)).map(b => {
+          const box = b.closest('.table-responsive');
+          b.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); // Bootstrap makes page scrolling smooth
+          const edge = b.closest('tr').querySelector('.rule-col').getBoundingClientRect().right;
+          box.scrollLeft += b.getBoundingClientRect().left - edge - 1;
+          const r = b.getBoundingClientRect(), y = r.top + r.height / 2;
+          const out = { text: b.textContent.trim(), width: r.width, room: box.getBoundingClientRect().right - edge,
+            seen: r.left >= edge && r.right <= box.getBoundingClientRect().right && [r.left + 2, r.right - 2].every(x => document.elementFromPoint(x, y) === b) };
+          box.scrollLeft = 0;
+          return out;
+        }));
+        check(twins.length === 2 && twins.every(t => t.seen), `${scheme} /ACL @375: each twin badge is whole beside the sticky columns (${twins.map(t => `"${t.text}" ${t.width.toFixed(0)}px of ${t.room.toFixed(0)}px`).join('; ')})`);
+        await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      }
       await p.evaluate(() => { document.querySelector('.table-responsive').scrollLeft = 9999; });
       await p.waitForTimeout(100);
       const sticky = await p.evaluate(() => {

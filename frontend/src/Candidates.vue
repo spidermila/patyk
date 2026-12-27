@@ -162,7 +162,7 @@ export default {
       if (!data) {
         return error.message;
       }
-      const message = textLabel(data.error);
+      const message = data.error ? textLabel(data.error) : error.message;
       const failed = (data.results || [])
         .map(r => `${r.device}: ${r.error || RESULT_LABELS[r.result] || r.result}${r.verified === false ? ' (not verified)' : ''}`)
         .join('; ');

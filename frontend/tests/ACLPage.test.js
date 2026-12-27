@@ -1154,7 +1154,7 @@ describe('ACLPage networks', () => {
     rules: TOKEN_RULES,
     status: {
       n1: { ccr: { state: 'in_sync' }, ax3: { state: 'no_network' } },
-      n2: { ccr: { state: 'unknown' }, ax3: { state: 'twin', of: 'n1' } },
+      n2: { ccr: { state: 'unknown' }, ax3: { state: 'twin', of: 'n1', disagrees: false, router_disabled: false } },
     },
     extra: { ccr: [], ax3: [] },
   }
@@ -1174,11 +1174,15 @@ describe('ACLPage networks', () => {
     expect(badge.classes()).toContain('bg-secondary')
   })
 
-  it('says in words that a rule is the same router rule as another', async () => {
-    const w = await mountPage(WITH_TOKENS)
+  it.each([
+    [false, 'bg-warning', 'same router rule as #0 deny (AA:AA, Guests, reject); link them on the Networks page'],
+    [true, 'bg-danger', 'disagrees with #0 deny (AA:AA, Guests, reject), the same router rule: the router has it enabled; link them on the Networks page'],
+  ])('names the rule a twin shares its router rule with (disagrees: %s)', async (disagrees, colour, words) => {
+    const twin = { state: 'twin', of: 'n1', disagrees, router_disabled: false }
+    const w = await mountPage({ ...WITH_TOKENS, status: { ...WITH_TOKENS.status, n2: { ccr: { state: 'unknown' }, ax3: twin } } })
     const badge = rows(w)[1].findAll('.status')[1]
-    expect(badge.text()).toBe('same router rule as another master rule; link them on the Networks page')
-    expect(badge.classes()).toContain('bg-warning')
+    expect(badge.text()).toBe(words)
+    expect(badge.classes()).toContain(colour)
   })
 
   it('names the network in a problem description and in the delete question', async () => {

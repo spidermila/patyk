@@ -20,8 +20,8 @@
           <div v-for="entry in details.rules" :key="entry.rule.id" :class="['master-rule', 'mb-2', { 'focused-rule': entry.rule.id === details.focus }]">
             <div><strong>#{{ entry.number }}</strong> {{ describe(entry.rule) }}</div>
             <div class="rule-status">
-              <span v-for="(state, device) in entry.status" :key="device" :class="['badge', 'me-1', BADGES[state.state]]">
-                {{ device }}: {{ STATE_TEXT[state.state] || state.state }}<template v-if="state.fields"> ({{ state.fields.join(', ') }})</template>
+              <span v-for="(state, device) in entry.status" :key="device" :class="['badge', 'me-1', 'text-wrap', stateBadge(state)]">
+                {{ device }}: {{ stateText(state, state.other) }}<template v-if="state.fields"> ({{ state.fields.join(', ') }})</template>
               </span>
             </div>
             <ul v-if="Object.values(entry.status).some(s => s.last_used !== undefined)" class="last-used list-unstyled mb-0 small">
@@ -120,7 +120,7 @@ import axios from 'axios';
 import { keepFocusInside, lastOpener, restoreFocus } from '@/dialogFocus';
 import { errorText } from '@/applyError';
 import { deviceFacts } from '@/insights';
-import { BADGES, STATE_TEXT, describe, formatTime, lastUsedText, originText } from '@/describeRule';
+import { describe, formatTime, lastUsedText, originText, stateBadge, stateText } from '@/describeRule';
 
 const SESSIONS_SHOWN = 10;
 const POLL_CHECK_MS = 1000;
@@ -134,8 +134,8 @@ export default {
   emits: ['close'],
   data() {
     return {
-      BADGES,
-      STATE_TEXT,
+      stateBadge,
+      stateText,
       lastUsedText,
       SESSIONS_SHOWN,
       details: null,

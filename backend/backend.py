@@ -306,19 +306,27 @@ def device_views(rules: list[dict], names: list[str]) -> dict[str, list[dict]]:
     return {n: networks.localize(rules, lists.get(n, {})) for n in names}
 
 
-TWINS = 'a rule for the same network on a router already exists'
-
-
 def twin_conflict(old: list[dict], new: list[dict]) -> str | None:
     """Why `new` may not replace the master `old`: it holds two rules that
     are one rule on some router, compared per router, and `old` did not have
     them as one rule on that router (they could not be edited or deleted
-    there without hitting their twin), or it makes such a pair
-    differ in `disabled` on a configured router (one router rule cannot be
-    both). A pair that already differed may be made to agree."""
+    there without hitting their twin), or, for two rules that are one on a
+    configured router already, `new` gives them different `disabled` values
+    (one router rule cannot be both). A pair that already differed may be
+    made to agree."""
     lists = networks.lists(networks.load(store)[1])
-    if networks.twin_pairs(new, lists) - networks.twin_pairs(old, lists):
-        return TWINS
+    made = networks.twin_pairs(new, lists) - networks.twin_pairs(old, lists)
+    if made:
+        names = [d.name for d in devices]
+        ids = [m['id'] for m in new]
+        name, pair = min(
+            made, key=lambda p: (
+                p[0] not in names, p[0], sorted(map(ids.index, p[1])),
+            ),
+        )
+        a, b = (master.key_str(key_of(m)) for m in new if m['id'] in pair)
+        where = name if name in names else f'{name} (not configured)'
+        return f'on {where}, {a} and {b} would be the same rule'
     was = {m['id']: m['disabled'] for m in old}
     for d in devices:
         for _, pair in networks.twin_pairs(
@@ -858,10 +866,16 @@ def master_body() -> dict:
         for m in rules:
             if m['id'] not in local:
                 key = networks.local_key(key_of(m), lists.get(d.name, {}))
-                status[m['id']][d.name] = (
-                    {'state': 'no_network'} if key is None
-                    else {'state': 'twin', 'of': kept[key]}
-                )
+                if key is None:
+                    status[m['id']][d.name] = {'state': 'no_network'}
+                    continue
+                live = [r['disabled'] for r in mine if key_of(r) == key]
+                status[m['id']][d.name] = {
+                    'state': 'twin', 'of': kept[key],
+                    'disagrees': m['disabled'] != local[kept[key]]['disabled'],
+                    # the router's own value: it may differ from both
+                    'router_disabled': all(live) if live else None,
+                }
                 continue
             state = states[m['id']]
             if state['state'] in ('in_sync', 'differs'):
@@ -2145,6 +2159,16 @@ def details_body(mac: str, focus: str | None) -> dict:
     }
     master_keys = {n: {key_of(m) for m in v} for n, v in views.items()}
     status = master_body()['status']
+    number = {m['id']: i for i, m in enumerate(rules)}
+    # the other twin of a rule without a MAC is not among `chosen`
+    for _, m in chosen:
+        for state in status[m['id']].values():
+            if state['state'] == 'twin':
+                i = number[state['of']]
+                state['other'] = {
+                    'number': i,
+                    'rule': {k: rules[i][k] for k in RULE_FIELDS},
+                }
     origin = master.origins(store, [m['id'] for _, m in chosen])
     listed = next(
         (c for c in candidates.get_candidates() if mac and c['mac'] == mac),

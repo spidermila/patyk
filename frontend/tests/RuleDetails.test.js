@@ -132,14 +132,16 @@ describe('RuleDetails loading', () => {
 })
 
 describe('RuleDetails sections', () => {
-  it('says in words that a rule is the same router rule as another', async () => {
-    const rules = [{ ...FULL.rules[1], status: { ccr: { state: 'twin', of: 'm1' }, ax3: { state: 'no_network' } } }]
+  it.each([
+    [false, 'bg-warning', 'same router rule as #3 phone (02:00:00:00:00:0A, private, accept); link them on the Networks page'],
+    [true, 'bg-danger', 'disagrees with #3 phone (02:00:00:00:00:0A, private, accept), the same router rule: the router has it enabled; link them on the Networks page'],
+  ])('names the rule a twin shares its router rule with (disagrees: %s)', async (disagrees, colour, words) => {
+    const twin = { state: 'twin', of: 'm1', disagrees, router_disabled: false, other: { number: 3, rule: RULE } }
+    const rules = [{ ...FULL.rules[1], status: { ccr: twin, ax3: { state: 'no_network' } } }]
     const w = await mountDrawer({ ruleId: 'm2' }, { ...FULL, rules })
     const badges = w.findAll('.master-rule .badge')
-    expect(badges.map(b => b.text())).toEqual([
-      'ccr: same router rule as another master rule; link them on the Networks page', 'ax3: network not on this router',
-    ])
-    expect(badges[0].classes()).toContain('bg-warning')
+    expect(badges.map(b => b.text())).toEqual([`ccr: ${words}`, 'ax3: network not on this router'])
+    expect(badges[0].classes()).toContain(colour)
   })
 
   it('shows each master rule with its number, per-device status and origin', async () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { names } from '@/networks'
-import { BADGES, STATE_TEXT, describe as describeRule, formatTime, lastUsedText, originText } from '@/describeRule'
+import { BADGES, STATE_TEXT, describe as describeRule, formatTime, lastUsedText, originText, stateBadge, stateText } from '@/describeRule'
 
 afterEach(() => { Object.keys(names).forEach(k => delete names[k]) })
 
@@ -71,8 +71,29 @@ describe('BADGES', () => {
   it('says in words that a router lacks the network', () => {
     expect(STATE_TEXT).toEqual({
       no_network: 'network not on this router',
-      twin: 'same router rule as another master rule; link them on the Networks page',
     })
+  })
+})
+
+describe('twin states', () => {
+  const other = { number: 3, rule: { mac: '02:00:00:00:00:01', interface: 'guests', action: 'reject', comment: 'raw', disabled: true } }
+  const name = '#3 raw (02:00:00:00:00:01, guests, reject, disabled)'
+  const twin = (disagrees, router_disabled = true) => ({ state: 'twin', of: 'm', disagrees, router_disabled })
+
+  it('is a warning that names the other rule when the two agree', () => {
+    expect(stateBadge(twin(false))).toBe('bg-warning text-dark')
+    expect(stateText(twin(false), other)).toBe(`same router rule as ${name}; link them on the Networks page`)
+  })
+
+  it.each([[true, 'it disabled'], [false, 'it enabled'], [null, 'no such rule']])('is a danger that says what the router has (disabled: %s)', (router, has) => {
+    expect(stateBadge(twin(true, router))).toBe('bg-danger')
+    expect(stateText(twin(true, router), other)).toBe(`disagrees with ${name}, the same router rule: the router has ${has}; link them on the Networks page`)
+  })
+
+  it('leaves the other states as they were', () => {
+    expect(stateBadge({ state: 'missing' })).toBe('bg-danger')
+    expect(stateText({ state: 'missing' })).toBe('missing')
+    expect(stateText({ state: 'no_network' })).toBe('network not on this router')
   })
 })
 

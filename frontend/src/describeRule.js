@@ -23,8 +23,20 @@ export const BADGES = {
 // a state's words where they differ from its name
 export const STATE_TEXT = {
   no_network: 'network not on this router',
-  twin: 'same router rule as another master rule; link them on the Networks page',
 };
+
+export function stateBadge(state) {
+  return state.disagrees ? 'bg-danger' : BADGES[state.state];
+}
+
+// `other` is {number, rule} of the rule that a twin state's `of` names
+export function stateText(state, other) {
+  if (state.state !== 'twin') return STATE_TEXT[state.state] || state.state;
+  const name = `#${other.number} ${describe(other.rule)}`;
+  if (!state.disagrees) return `same router rule as ${name}; link them on the Networks page`;
+  const has = state.router_disabled === null ? 'no such rule' : `it ${state.router_disabled ? 'disabled' : 'enabled'}`;
+  return `disagrees with ${name}, the same router rule: the router has ${has}; link them on the Networks page`;
+}
 
 // The last-used line of a master rule on one router; the value comes from the router's log and counters, so null is "not seen", not "never used".
 export function lastUsedText(state, withSince = false) {

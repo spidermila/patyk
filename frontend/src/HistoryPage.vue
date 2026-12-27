@@ -24,8 +24,8 @@
         </tbody>
       </table>
       <div class="d-flex gap-2 mb-3">
-        <button class="btn btn-sm btn-secondary prev" :disabled="busy || offset === 0" @click="error = ''; load(offset - PAGE)">Newer</button>
-        <button class="btn btn-sm btn-secondary next" :disabled="busy || offset + PAGE >= total" @click="error = ''; load(offset + PAGE)">Older</button>
+        <button class="btn btn-sm btn-secondary prev" :disabled="busy || offset === 0" @click="error = ''; done = ''; load(offset - PAGE)">Newer</button>
+        <button class="btn btn-sm btn-secondary next" :disabled="busy || offset + PAGE >= total" @click="error = ''; done = ''; load(offset + PAGE)">Older</button>
         <span class="text-muted align-self-center range">{{ items.length ? offset + 1 : 0 }}&ndash;{{ offset + items.length }} of {{ total }}</span>
       </div>
 
@@ -113,6 +113,7 @@ export default {
     view(item) {
       this.busy = true;
       this.error = '';
+      this.done = '';
       return Promise.all([axios.get(`/api/history/${item.id}`), axios.get(`/api/history/${item.id}/diff`)])
         .then(([snapshot, diff]) => {
           this.viewed = { ...snapshot.data, diff: diff.data };

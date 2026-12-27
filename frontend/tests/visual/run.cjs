@@ -52,6 +52,9 @@ const MASTER = {
   }])),
   extra: { ccr: [{ device: 'ccr', id: '*9', comment: 'stray', mac: '02:00:00:00:00:09', interface: 'guests', action: 'accept', disabled: false }], ax3: [] }, order_drift: { ccr: false, ax3: false }, errors: {},
 };
+// one agreeing and one disagreeing twin, for the look of their badges
+MASTER.status.r3.ax3 = { state: 'twin', of: 'r1', disagrees: false, router_disabled: false };
+MASTER.status.r9.ax3 = { state: 'twin', of: 'r5', disagrees: true, router_disabled: true };
 // Candidates as the backend sends them (insights fields from tests/test_api_insights shapes, names shaped like the router samples)
 const NET = (vlan_id, label, ssid = null) => ({ vlan_id, label, ssid });
 const OLD_CAND = { interface: 'guests', timestamp: '2026-10-16 10:00:00', comment: '' };
@@ -119,6 +122,7 @@ const DETAILS = {
   connected: [], sessions: [], findings: [FINDINGS.findings[0]], snapshots: [{ id: 's1', time: '2026-10-14T10:00:00+01:00', summary: 'add master rule x' }], candidate: null,
   poll: { enabled: true, interval: 900, running: false, served: 1, time: '2026-10-15 12:00:00', next: '2026-10-15 12:15:00', devices: { ccr: 'ok' } },
 };
+DETAILS.rules[0].status.ax2 = { ...MASTER.status.r9.ax3, other: { number: 5, rule: RULES[5] } };
 // /api/networks: a router that is new with a proposal of each kind, a stale member, a VLAN without a list, a router that was not read
 const MEMBER = (device, list, over = {}) => ({ device, list, state: 'ok', vlan_ids: [141], ssids: ['mynet-obstacle'], interfaces: ['wifi141-2g', 'wifi141-5g'], label: 'Guest', ...over });
 const LIST = (list, over = {}) => ({ list, vlan_ids: [], ssids: [], interfaces: [], label: null, network: null, mapped: false, ...over });

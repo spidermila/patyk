@@ -749,16 +749,46 @@ def require_working(row: dict) -> None:
         raise routers.DeviceError(502, category)
 
 
-def change_devices(write: Callable[[], None]) -> None:
-    """Commit the DB change, then make `devices` match it."""
+def move_caches(old: str, new: str | None) -> None:
+    """Move what memory holds under device `old` to `new`, or drop it."""
+    caches: tuple[dict, ...] = (
+        acl, net_rows, leases_now, logs.logs, poller.states, store.reg_read,
+    )
+    for cache in caches:
+        if old in cache:
+            value = cache.pop(old)
+            if new is not None:
+                cache[new] = value
+    for names in (failed, net_failed):
+        if old in names:
+            names.remove(old)
+            if new is not None:
+                names.add(new)
+    if new is None:
+        return
+    for row in [*acl.get(new, []), *(leases_now.get(new) or [])]:
+        row['device'] = new
+    if new in logs.logs:
+        logs.logs[new].device = new
+
+
+def change_devices(
+    write: Callable[[], None], old: str | None = None,
+    new: str | None = None, keep: bool = False,
+) -> None:
+    """Commit the DB change, then make `devices` match it. The device named
+    `old` gets a new object (or none); `keep` moves what memory holds about
+    it to `new` instead of dropping it."""
     with store.lock:
         with store.transaction():
             write()
-            known = {d.name: d for d in devices}
+            known = {d.name: d for d in devices if d.name != old}
             fresh = [
                 known.get(r['name']) or cm.build(r)
                 for r in store.config_dict()['devices']
             ]
+        if old is not None:
+            move_caches(old, new if keep else None)
         put_devices([d for d in fresh if d])
 
 
@@ -801,6 +831,41 @@ def device_add(data: dict):
             'in_history': in_history,
             'loaded': row['name'] not in net_failed,
         },
+    )
+
+
+@app.route('/api/devices/update', methods=['POST'])
+@device_body('device', 'name', 'address', 'port', 'username', 'type')
+@locked
+def device_update(data: dict):
+    row = routers.get(store, data.get('device'))
+    if row is None:
+        raise routers.DeviceError(404, 'device not found')
+    new = routers.check(store, history, data, row)
+    old, name = row['name'], new['name']
+    loaded = True
+    if new != row:
+        # anything but the name changes how the router is reached or read
+        connection = {**routers.view(new), 'name': old} != routers.view(row)
+        if connection:
+            require_working(new)
+        try:
+            change_devices(
+                lambda: routers.update(store, history, old, new),
+                old, name, keep=not connection,
+            )
+        except sqlite3.Error as e:
+            return storage_error('device update', e)
+        if connection:
+            refresh_device(device_named(name))
+            loaded = name not in net_failed
+        what = f'changed: {name}' if name == old else (
+            f'renamed: {old} -> {name}'
+        )
+        logger.log('info', 'backend', f'device {what}', stdout=True)
+        after_write([])
+    return jsonify(
+        {'success': True, 'device': routers.view(new), 'loaded': loaded},
     )
 
 

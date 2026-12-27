@@ -8,12 +8,18 @@ import pytest
 from backend_libs.device import Device
 from backend_libs.device import RouterError
 from backend_libs.device import RouterUnreachable
+from backend_libs.sightings import CURSOR
+from backend_libs.sightings import POLL_STATUS
 from conftest import AUTH
 from conftest import CONFIG
 from conftest import load_backend
 from conftest import MAC
 from conftest import post
 from conftest import row as acl_row
+from samples import CAPS_CONNECTED
+from samples import CCR_REG
+from samples import LEASE
+from samples import log_row
 
 NEW = {
     'name': 'r3', 'address': '192.0.2.3', 'capsman': False, 'wifi': True,
@@ -135,7 +141,9 @@ def test_a_plan_is_stale_after_the_device_configuration_changed(env, mod):
 
 ADD = {'name': 'r3', 'address': '192.0.2.3', 'type': 'wifi'}
 RULE = acl_row(**{'.id': '*7', 'action': 'reject', 'interface': 'guest'})
-ROUTES = ['/api/devices/test', '/api/devices']  # tuple of every POST route
+ROUTES = [
+    '/api/devices/test', '/api/devices', '/api/devices/update',
+]  # list[str]: every device POST route
 
 
 @pytest.fixture
@@ -425,3 +433,221 @@ def test_without_a_global_username_a_skipped_row_needs_one(
     assert (r.status_code, r.get_json()['field']) == (400, 'username')
     r = post(client, '/api/devices', ADD)
     assert (r.status_code, r.get_json()['field']) == (400, 'username')
+
+
+def update(client, device, **fields):
+    return post(client, '/api/devices/update', {'device': device, **fields})
+
+
+def test_a_rename_alone_needs_no_router(client, mod, monkeypatch):
+    failing(monkeypatch, RouterUnreachable('down'))
+    r = update(client, 'r1', name='r9', port=None, type='capsman')
+    assert (r.status_code, r.get_json()) == (
+        200, {
+            'success': True, 'loaded': True, 'device': {
+                'name': 'r9', 'address': '192.0.2.1', 'port': None,
+                'username': None, 'type': 'capsman',
+            },
+        },
+    )
+    assert names(client) == ['r9', 'r2']
+    assert [d.name for d in mod.devices] == ['r9', 'r2']
+    assert mod.devices[0].before_write is mod.ensure_snapshot
+
+
+def test_a_rename_moves_what_memory_and_the_db_hold(client, mod):
+    mod.fake.regs = {'r1': [json.dumps(CCR_REG)]}
+    mod.fake.leases = {'r1': [json.dumps(LEASE)]}
+    mod.fake.wifilog = {
+        'r1': [json.dumps(log_row(CAPS_CONNECTED, '2026-12-14 11:00:00'))],
+    }
+    mod.refresh_all()
+    mod.poller.run_once()
+    mod.poller.states['r1'] = 'ok'
+    mod.failed.add('r1')
+    mod.net_failed.add('r1')
+    mod.net_rows['r1'] = {'vlan': []}
+    old = mod.devices[0]
+    reg_read = mod.store.reg_read['r1']
+    assert mod.acl['r1'] and mod.leases_now['r1'] and mod.logs.logs['r1']
+    assert update(client, 'r1', name='r9').status_code == 200
+    for cache in (
+        mod.acl, mod.net_rows, mod.leases_now, mod.logs.logs,
+        mod.poller.states, mod.store.reg_read,
+    ):
+        assert 'r9' in cache and 'r1' not in cache
+    assert mod.failed == mod.net_failed == {'r9'}
+    assert {x['device'] for x in mod.acl['r9']} == {'r9'}
+    assert {x['device'] for x in mod.leases_now['r9']} == {'r9'}
+    assert mod.logs.logs['r9'].device == 'r9'
+    assert mod.store.reg_read['r9'] == reg_read
+    assert mod.devices[0] is not old
+    candidates = client.get('/api/candidates', headers=AUTH).get_json()
+    assert [c['device'] for c in candidates] == ['r9']
+    assert 'r9' in mod.store.get_setting(CURSOR)
+    assert 'r1' not in mod.store.get_setting(POLL_STATUS)['devices']
+    for table in ('sessions', 'sightings'):
+        rows = mod.store.query(f'SELECT device FROM {table}')
+        assert {x['device'] for x in rows if x['device']} == {'r9'}
+
+
+@pytest.mark.parametrize(
+    'fields', [
+        {'address': '192.0.2.9'}, {'port': 22}, {'username': 'u'},
+        {'type': 'wifi'},
+    ],
+)
+def test_a_failing_test_keeps_the_old_values(client, mod, monkeypatch, fields):
+    before = mod.store.config_dict(), list(mod.devices), dict(mod.acl)
+    failing(monkeypatch, RouterUnreachable('x', 'auth_failed'))
+    r = update(client, 'r1', **fields)
+    assert (r.status_code, r.get_json()['error']) == (502, 'auth_failed')
+    assert (mod.store.config_dict(), mod.devices, mod.acl) == before
+
+
+def test_a_type_change_uses_the_other_path_at_once(client, mod, monkeypatch):
+    old = mod.devices[0]
+    mod.acl['r1'].append({'id': 'stale'})
+    mod.poller.states['r1'] = 'ok'
+    commands: list[tuple[str, str]] = []
+    real = mod.fake.run_on
+
+    def run(dev, cmd):
+        commands.append((dev.name, cmd))
+        return real(dev, cmd)
+    monkeypatch.setattr(mod.fake, 'run_on', run)
+    r = update(client, 'r1', type='wifi', name='r3')
+    assert r.get_json()['loaded'] is True
+    assert mod.devices[0] is not old
+    assert commands and all(
+        '/interface/wifi/' in c and 'caps-man' not in c
+        for n, c in commands
+    )
+    assert mod.store.config_dict()['devices'][0] == {
+        'name': 'r3', 'address': '192.0.2.1', 'capsman': False, 'wifi': True,
+    }
+    assert [x['id'] for x in mod.acl['r3']] == ['*7']
+    assert 'r1' not in mod.acl and not mod.poller.states
+
+
+def test_a_snapshot_rolls_back_onto_the_renamed_device(client, mod):
+    assert post(
+        client, '/api/acl/disable', {'device': 'r1', 'id': '*1'},
+    ).status_code == 200
+    snap = mod.history.list()[0]['id']
+    assert update(client, 'r1', name='r9').status_code == 200
+    mod.fake.acl['r9'] = mod.fake.acl.pop('r1')
+    body = {'devices': ['r9'], 'accept_verdict_changes': True}
+    url = f'/api/history/{snap}/rollback'
+    preview = post(client, url, {**body, 'dry_run': True}).get_json()
+    assert [e['device'] for e in preview['devices']] == ['r9']
+    r = post(
+        client, url, {**body, 'confirm': True, 'state': preview['state']},
+    )
+    assert r.status_code == 200
+    assert mod.acl['r9'][0]['disabled'] is False
+
+
+def test_a_name_in_history_is_refused(client, mod):
+    mod.history.save({'gone': []}, None, {'summary': 'x'})
+    r = update(client, 'r1', name='gone')
+    assert (r.status_code, r.get_json()['error']) == (409, 'name_in_history')
+    assert names(client) == ['r1', 'r2']
+
+
+@pytest.mark.parametrize(
+    'device, fields, status', [
+        ('nope', {}, 404),
+        (None, {}, 404),
+        ('r1', {'name': 'R2'}, 409),
+        ('r1', {'address': '192.0.2.2'}, 409),
+        ('r1', {'port': '22'}, 400),
+    ],
+)
+def test_update_refusals(client, mod, device, fields, status):
+    before = len(mod.fake.read_attempts)
+    assert update(client, device, **fields).status_code == status
+    assert len(mod.fake.read_attempts) == before
+
+
+def test_an_unchanged_edit_does_nothing(client, mod, monkeypatch):
+    failing(monkeypatch, AssertionError('no SSH'))
+    sent: list[str] = []
+    monkeypatch.setattr(mod.socketio, 'emit', lambda e, d: sent.append(e))
+    old = mod.devices[0]
+    r = update(
+        client, 'r1', name='r1', address='192.0.2.1', port=None,
+        username=None, type='capsman',
+    )
+    assert r.status_code == 200
+    assert mod.devices[0] is old and sent == []
+
+
+def test_a_change_is_announced_and_logged(client, mod, monkeypatch):
+    sent: list[str] = []
+    monkeypatch.setattr(mod.socketio, 'emit', lambda e, d: sent.append(e))
+    update(client, 'r1', name='r9')
+    assert sent == ['acl_update', 'candidates_update', 'master_update']
+    mod.fake.acl['r9'] = mod.fake.acl['r1']
+    update(client, 'r9', port=2)
+    post(client, '/api/devices', ADD)
+    log = mod.logger.log_file.read_text()
+    for line in (
+        'device renamed: r1 -> r9', 'device changed: r9', 'device added: r3',
+    ):
+        assert line in log
+
+
+@pytest.mark.parametrize('fields', [{'name': 'r9'}, {'port': 2}])
+def test_a_failed_commit_of_an_edit_changes_nothing(
+    client, mod, monkeypatch, fields,
+):
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    before = state(mod)
+    monkeypatch.setattr(mod.store, 'conn', FailCommit(mod.store.conn))
+    r = update(client, 'r1', **fields)
+    assert (r.status_code, r.get_json()['error']) == (502, 'storage error')
+    assert state(mod) == before
+
+
+def test_a_skipped_row_becomes_active_with_a_username(tmp_path, monkeypatch):
+    text = CONFIG.replace('username: u, ', '').replace(
+        'wifi: false}', 'wifi: false, username: u}',
+    )
+    mod = load_backend(tmp_path, monkeypatch, config_text=text)
+    client = mod.app.test_client()
+    assert [d.name for d in mod.devices] == ['r1']
+    assert update(client, 'r2', username='x').status_code == 200
+    assert [d.name for d in mod.devices] == ['r1', 'r2']
+    assert 'r2' in mod.acl
+
+
+def test_a_rename_keeps_twin_pairs_and_clears_leftovers(client, mod):
+    mod.store.execute(
+        'INSERT INTO network_members (device, list) VALUES (?, ?)',
+        ('r9', 'private'),
+    )
+    mod.store.execute(
+        'INSERT INTO network_members (device, list) VALUES (?, ?)',
+        ('r1', 'private'),
+    )
+    assert update(client, 'r1', name='r9').status_code == 200
+    rows = mod.store.query('SELECT device, list FROM network_members')
+    assert [tuple(x) for x in rows] == [('r9', 'private')]
+
+
+def test_a_connection_edit_drops_the_failed_mark(client, mod):
+    mod.failed.add('r1')
+    mod.net_failed.add('r1')
+    mod.fake.fail_log.add('r1')
+    assert update(client, 'r1', port=2).status_code == 200
+    assert 'r1' not in mod.failed and 'r1' not in mod.net_failed
+    assert 'r1' not in mod.logs.logs
+
+
+def test_a_router_that_never_answered_can_be_renamed(client, mod):
+    del mod.logs.logs['r1'], mod.acl['r1'], mod.leases_now['r1']
+    mod.failed.add('r1')
+    assert update(client, 'r1', name='r9').status_code == 200
+    assert mod.failed == {'r9'}
+    assert 'r9' not in mod.acl and 'r9' not in mod.logs.logs

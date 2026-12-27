@@ -1175,14 +1175,21 @@ describe('ACLPage networks', () => {
   })
 
   it.each([
-    [false, 'bg-warning', 'same router rule as #0 deny (AA:AA, Guests, reject); link them on the Networks page'],
-    [true, 'bg-danger', 'disagrees with #0 deny (AA:AA, Guests, reject), the same router rule: the router has it enabled; link them on the Networks page'],
-  ])('names the rule a twin shares its router rule with (disagrees: %s)', async (disagrees, colour, words) => {
+    [false, 'bg-warning', 'twin of #0'],
+    [true, 'bg-danger', 'disagrees with #0, router: enabled'],
+  ])('numbers the rule a twin shares its router rule with (disagrees: %s)', async (disagrees, colour, words) => {
     const twin = { state: 'twin', of: 'n1', disagrees, router_disabled: false }
     const w = await mountPage({ ...WITH_TOKENS, status: { ...WITH_TOKENS.status, n2: { ccr: { state: 'unknown' }, ax3: twin } } })
     const badge = rows(w)[1].findAll('.status')[1]
     expect(badge.text()).toBe(words)
     expect(badge.classes()).toContain(colour)
+  })
+
+  it('numbers the other twin as its row shows it while the order is unsaved', async () => {
+    const w = await mountPage(WITH_TOKENS)
+    await rows(w)[0].find('.grip').trigger('keydown', { key: 'ArrowDown' })
+    expect(rows(w)[1].find('.rule-sub').text()).toContain('#1')
+    expect(rows(w)[0].findAll('.status')[1].text()).toBe('twin of #1')
   })
 
   it('names the network in a problem description and in the delete question', async () => {

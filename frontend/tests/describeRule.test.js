@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { names } from '@/networks'
-import { BADGES, STATE_TEXT, describe as describeRule, formatTime, lastUsedText, originText, stateBadge, stateText } from '@/describeRule'
+import { BADGES, STATE_TEXT, describe as describeRule, formatTime, lastUsedText, originText, shortStateText, stateBadge, stateText } from '@/describeRule'
 
 afterEach(() => { Object.keys(names).forEach(k => delete names[k]) })
 
@@ -87,7 +87,15 @@ describe('twin states', () => {
 
   it.each([[true, 'it disabled'], [false, 'it enabled'], [null, 'no such rule']])('is a danger that says what the router has (disabled: %s)', (router, has) => {
     expect(stateBadge(twin(true, router))).toBe('bg-danger')
-    expect(stateText(twin(true, router), other)).toBe(`disagrees with ${name}, the same router rule: the router has ${has}; link them on the Networks page`)
+    expect(stateText(twin(true, router), other)).toBe(`disagrees with ${name}, the same router rule: the router has ${has}; enable or disable one of them so that they agree, then link them on the Networks page`)
+  })
+
+  it('is short in the table: the number, and for a disagreeing one what the router has', () => {
+    expect(shortStateText(twin(false), 3)).toBe('twin of #3')
+    expect([true, false, null].map(router => shortStateText(twin(true, router), 3))).toEqual([
+      'disagrees with #3, router: disabled', 'disagrees with #3, router: enabled', 'disagrees with #3, router: no rule',
+    ])
+    expect(shortStateText({ state: 'no_network' })).toBe('network not on this router')
   })
 
   it('leaves the other states as they were', () => {

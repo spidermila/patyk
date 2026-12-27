@@ -80,8 +80,8 @@
                 </button>
               </td>
               <td v-for="device in master.devices" :key="device">
-                <span :class="['badge', 'status', stateOf(rule, device).state, stateBadge(stateOf(rule, device))]" :title="stateOf(rule, device).fields ? stateOf(rule, device).fields.join(', ') : ''">
-                  {{ stateText(stateOf(rule, device), numbered(stateOf(rule, device).of)) }}<template v-if="stateOf(rule, device).fields"> ({{ stateOf(rule, device).fields.join(', ') }})</template>
+                <span :class="['badge', 'status', stateBadge(stateOf(rule, device))]" :title="stateOf(rule, device).fields ? stateOf(rule, device).fields.join(', ') : ''">
+                  {{ shortStateText(stateOf(rule, device), numbers[stateOf(rule, device).of]) }}<template v-if="stateOf(rule, device).fields"> ({{ stateOf(rule, device).fields.join(', ') }})</template>
                 </span>
                 <small v-if="stateOf(rule, device).last_used !== undefined" class="last-used d-block text-muted">{{ lastUsedText(stateOf(rule, device)) }}</small>
               </td>
@@ -141,7 +141,7 @@ import MacCheck from '@/MacCheck.vue';
 import PlanDialog from '@/PlanDialog.vue';
 import RuleDetails from '@/RuleDetails.vue';
 import { errorText, failedDevices } from '@/applyError';
-import { describe, lastUsedText, stateBadge, stateText } from '@/describeRule';
+import { describe, lastUsedText, shortStateText, stateBadge } from '@/describeRule';
 import { ifaceLabel, textLabel } from '@/networks';
 import { hierarchy, interfaces } from '@/hierarchy';
 
@@ -175,7 +175,7 @@ export default {
   data() {
     return {
       stateBadge,
-      stateText,
+      shortStateText,
       lastUsedText,
       GLYPHS,
       PLANS,
@@ -206,6 +206,10 @@ export default {
       if (!this.draft) return this.master.rules;
       const byId = Object.fromEntries(this.master.rules.map(r => [r.id, r]));
       return this.draft.map(id => byId[id]);
+    },
+    // the "#" each row shows, which follows an unsaved order
+    numbers() {
+      return Object.fromEntries(this.rows.map((rule, i) => [rule.id, i]));
     },
     moved() {
       if (!this.draft) return new Set();
@@ -254,11 +258,6 @@ export default {
         this.draft = null;
         this.error = 'The master list changed; the unsaved order was discarded.';
       }
-    },
-
-    numbered(id) {
-      const number = this.rows.findIndex(rule => rule.id === id);
-      return { number, rule: this.rows[number] };
     },
 
     label(column) {
@@ -506,13 +505,6 @@ export default {
 }
 .master-table .rule-name {
   max-width: 14rem;
-}
-/* the twin sentence: two or three lines, not one very wide column or a very tall row */
-.master-table .status.twin {
-  width: 30rem;
-  line-height: 1.25;
-  text-align: left;
-  white-space: normal;
 }
 @media (max-width: 576px) {
   .master-table .rule-name {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import axios from 'axios'
 import { names, loadNetworks, ifaceLabel, textLabel, ERRORS } from '@/networks'
+import { errorText } from '@/applyError'
 
 beforeEach(() => { Object.keys(names).forEach(k => delete names[k]) })
 
@@ -38,6 +39,16 @@ describe('textLabel', () => {
     names['@1'] = 'Guests'
     expect(textLabel('any MAC on @1 (reject); @1 and @2')).toBe('any MAC on Guests (reject); Guests and unknown network')
     expect(textLabel('no tokens, a@b.cz')).toBe('no tokens, a@b.cz')
+    expect(textLabel('on ap@1, x.@1 and y-@1: me@2fa, @1st')).toBe('on ap@1, x.@1 and y-@1: me@2fa, @1st')
+    expect(textLabel('|@1|reject (was @1).')).toBe('|Guests|reject (was Guests).')
+  })
+})
+
+describe('errorText', () => {
+  it('names the network where the backend error has its token', () => {
+    names['@1'] = 'Guests'
+    expect(errorText({ response: { data: { error: '|@1|reject would be the same rule' } } })).toBe('|Guests|reject would be the same rule')
+    expect(errorText({ message: 'offline', response: { data: {} } })).toBe('offline')
   })
 })
 

@@ -29,13 +29,21 @@ export function stateBadge(state) {
   return state.disagrees ? 'bg-danger' : BADGES[state.state];
 }
 
+const routerHas = (state, none) => (state.router_disabled === null ? none : state.router_disabled ? 'disabled' : 'enabled');
+
+// the table's words for a state; `number` is that of the rule a twin state's `of` names
+export function shortStateText(state, number) {
+  if (state.state !== 'twin') return stateText(state);
+  return state.disagrees ? `disagrees with #${number}, router: ${routerHas(state, 'no rule')}` : `twin of #${number}`;
+}
+
 // `other` is {number, rule} of the rule that a twin state's `of` names
 export function stateText(state, other) {
   if (state.state !== 'twin') return STATE_TEXT[state.state] || state.state;
   const name = `#${other.number} ${describe(other.rule)}`;
   if (!state.disagrees) return `same router rule as ${name}; link them on the Networks page`;
-  const has = state.router_disabled === null ? 'no such rule' : `it ${state.router_disabled ? 'disabled' : 'enabled'}`;
-  return `disagrees with ${name}, the same router rule: the router has ${has}; link them on the Networks page`;
+  const has = state.router_disabled === null ? 'no such rule' : `it ${routerHas(state)}`;
+  return `disagrees with ${name}, the same router rule: the router has ${has}; enable or disable one of them so that they agree, then link them on the Networks page`;
 }
 
 // The last-used line of a master rule on one router; the value comes from the router's log and counters, so null is "not seen", not "never used".

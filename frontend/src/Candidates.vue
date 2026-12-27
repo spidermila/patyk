@@ -73,6 +73,7 @@ import axios from 'axios';
 import io from 'socket.io-client';
 import RuleDetails from '@/RuleDetails.vue';
 import { deviceLine, historyLine, leaseLine, networkChip } from '@/insights';
+import { textLabel } from '@/networks';
 
 const RESULT_LABELS = {
   conflict: 'conflicting rule exists',
@@ -161,10 +162,11 @@ export default {
       if (!data) {
         return error.message;
       }
+      const message = textLabel(data.error);
       const failed = (data.results || [])
         .map(r => `${r.device}: ${r.error || RESULT_LABELS[r.result] || r.result}${r.verified === false ? ' (not verified)' : ''}`)
         .join('; ');
-      return failed ? `${data.error} (${failed})` : data.error;
+      return failed ? `${message} (${failed})` : message;
     },
     send(candidate, action) {
       candidate.isProcessing = true;

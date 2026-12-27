@@ -4,6 +4,7 @@ import axios from 'axios'
 import io from 'socket.io-client'
 import Candidates from '@/Candidates.vue'
 import RuleDetails from '@/RuleDetails.vue'
+import { names } from '@/networks'
 
 const CAND = (mac, extra = {}) => ({
   mac, interface: 'w1', detail: 'd', timestamp: 't', comment: '', ...extra,
@@ -177,6 +178,12 @@ describe('Candidates', () => {
 
     it('uses only data.error without results', async () => {
       expect(await text(httpError({ error: 'bad' }))).toBe('bad')
+    })
+
+    it('names the network where data.error has its token', async () => {
+      names['@1'] = 'Guests'
+      expect(await text(httpError({ error: '|@1|reject' }))).toBe('|Guests|reject')
+      delete names['@1']
     })
 
     it('uses only data.error for empty results', async () => {

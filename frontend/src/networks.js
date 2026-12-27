@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
 import axios from 'axios';
 
-const TOKEN = /@[1-9][0-9]*/g; // a master rule's interface that names a network: @<network id>
+const TOKEN = /(?<![\w.-])@[1-9][0-9]*(?![\w-])/g; // a master rule's interface that names a network: @<network id>
 
 // network token -> name, filled by loadNetworks
 export const names = reactive({});

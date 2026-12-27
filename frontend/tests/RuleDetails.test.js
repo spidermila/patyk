@@ -134,7 +134,7 @@ describe('RuleDetails loading', () => {
 describe('RuleDetails sections', () => {
   it.each([
     [false, 'bg-warning', 'same router rule as #3 phone (02:00:00:00:00:0A, private, accept); link them on the Networks page'],
-    [true, 'bg-danger', 'disagrees with #3 phone (02:00:00:00:00:0A, private, accept), the same router rule: the router has it enabled; link them on the Networks page'],
+    [true, 'bg-danger', 'disagrees with #3 phone (02:00:00:00:00:0A, private, accept), the same router rule: the router has it enabled; enable or disable one of them so that they agree, then link them on the Networks page'],
   ])('names the rule a twin shares its router rule with (disagrees: %s)', async (disagrees, colour, words) => {
     const twin = { state: 'twin', of: 'm1', disagrees, router_disabled: false, other: { number: 3, rule: RULE } }
     const rules = [{ ...FULL.rules[1], status: { ccr: twin, ax3: { state: 'no_network' } } }]

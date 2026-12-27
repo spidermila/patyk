@@ -188,6 +188,18 @@ def test_a_rollback_that_makes_twins_differ_is_refused(pair):
     assert snapshot_of(mod, fake) == before
 
 
+def test_the_token_rule_is_kept_when_it_comes_first(pair):
+    mod, client, fake = pair
+    token, raw = reversed(master.load(mod.store))
+    master.save(mod.store, [token, {**raw, 'disabled': True}])
+    status = read(client)['status']
+    assert status[TOK]['r1']['state'] != 'twin'
+    assert status[RAW]['r1'] == {
+        'state': 'twin', 'of': TOK, 'disagrees': True,
+        'router_disabled': False,
+    }
+
+
 def test_a_shadowed_twin_reports_twin_and_other_networks_stay_absent(pair):
     mod, client, fake = pair
     status = read(client)['status']

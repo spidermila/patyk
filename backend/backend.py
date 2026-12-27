@@ -15,6 +15,7 @@ from backend_libs import insights
 from backend_libs import lastused
 from backend_libs import master
 from backend_libs import networks
+from backend_libs import routers
 from backend_libs import sightings
 from backend_libs import sync
 from backend_libs import validators
@@ -30,6 +31,7 @@ from backend_libs.device import Device
 from backend_libs.device import KNOWN_HOSTS
 from backend_libs.device import NET_KEYS
 from backend_libs.device import RouterError
+from backend_libs.device import RouterUnreachable
 from backend_libs.history import History
 from backend_libs.log import Logs
 from backend_libs.master import key_of
@@ -675,7 +677,8 @@ def candidate_allow():
 
 @app.route('/api/configuration', methods=['GET'])
 def get_configuration():
-    gl = cm.config_dict['global']
+    config = store.config_dict()
+    gl = config['global']
     return jsonify(
         {
             'global': {
@@ -683,14 +686,120 @@ def get_configuration():
                 'username': gl.get('username'),
                 'port': gl.get('port'),
             },
-            'devices': [
-                {
-                    'name': d['name'],
-                    'address': d['address'],
-                    'capsman': d['capsman'],
-                    'wifi': d['wifi'],
-                } for d in cm.config_dict['devices']
-            ],
+            'devices': [routers.view(d) for d in config['devices']],
+        },
+    )
+
+
+@app.errorhandler(routers.DeviceError)
+def device_error(e: routers.DeviceError):
+    body = {'success': False, 'error': e.error}
+    if e.field:
+        body['field'] = e.field
+    return jsonify(body), e.status
+
+
+def device_body(*keys: str) -> Callable:
+    """The body check of every device route, before any lock. Insisting on a
+    JSON content type is what blocks cross-origin posts."""
+    def wrap(fn: Callable) -> Callable:
+        @functools.wraps(fn)
+        def wrapper():
+            if not request.is_json:
+                raise routers.DeviceError(415, 'JSON body required')
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise routers.DeviceError(400, 'JSON object required')
+            unknown = sorted(data.keys() - set(keys))
+            if unknown:
+                raise routers.DeviceError(400, 'unknown field', unknown[0])
+            return fn(data)
+        return wrapper
+    return wrap
+
+
+def probe_device(row: dict) -> Device:
+    """A Device for a test: not in `devices`, so it can never write."""
+    d = cm.build({**row, 'name': row.get('name') or 'new device'})
+    if d is None:
+        raise routers.DeviceError(
+            400, 'username is required: no global username is set', 'username',
+        )
+    return d
+
+
+def probe(d: Device) -> tuple[str, int]:
+    """(`ok`, rule count) or (why the ACL could not be read, 0). One SSH
+    session, no write. Only the category may reach a response."""
+    try:
+        rules = d.get_acl()
+        validate_rules(rules)
+    except Exception as e:
+        logger.log('error', d.name, f'test failed: {e!r}', stdout=True)
+        if isinstance(e, RouterUnreachable):
+            return e.reason, 0
+        known = isinstance(e, (RouterError, ValueError))
+        return 'read_failed' if known else 'error', 0
+    return 'ok', len(rules)
+
+
+def require_working(row: dict) -> None:
+    category, _ = probe(probe_device(row))
+    if category != 'ok':
+        raise routers.DeviceError(502, category)
+
+
+def change_devices(write: Callable[[], None]) -> None:
+    """Commit the DB change, then make `devices` match it."""
+    with store.lock:
+        with store.transaction():
+            write()
+            known = {d.name: d for d in devices}
+            fresh = [
+                known.get(r['name']) or cm.build(r)
+                for r in store.config_dict()['devices']
+            ]
+        put_devices([d for d in fresh if d])
+
+
+def device_named(name: str) -> Device:
+    return next(d for d in devices if d.name == name)
+
+
+@app.route('/api/devices/test', methods=['POST'])
+@device_body('device', 'address', 'port', 'username', 'type')
+def device_test(data: dict):
+    row = None
+    if 'device' in data:
+        row = routers.get(store, data['device'])
+        if row is None:
+            raise routers.DeviceError(404, 'device not found')
+    new = routers.check(store, history, data, row, ('address', 'type'))
+    category, count = probe(probe_device(new))
+    if category != 'ok':
+        return jsonify({'success': False, 'result': category})
+    return jsonify({'success': True, 'result': category, 'rules': count})
+
+
+@app.route('/api/devices', methods=['POST'])
+@device_body('name', 'address', 'port', 'username', 'type')
+@locked
+def device_add(data: dict):
+    row = routers.check(store, history, data, None)
+    require_working(row)
+    in_history = row['name'] in history.device_names()
+    try:
+        change_devices(lambda: routers.add(store, row))
+    except sqlite3.Error as e:
+        return storage_error('device add', e)
+    refresh_device(device_named(row['name']))
+    logger.log('info', 'backend', f"device added: {row['name']}", stdout=True)
+    after_write([])
+    return jsonify(
+        {
+            'success': True, 'device': routers.view(row),
+            'in_history': in_history,
+            'loaded': row['name'] not in net_failed,
         },
     )
 
@@ -911,6 +1020,11 @@ def master_body() -> dict:
     }
 
 
+def storage_error(what: str, e: sqlite3.Error):
+    logger.log('error', 'backend', f'{what} failed: {e!r}', stdout=True)
+    return jsonify({'success': False, 'error': 'storage error'}), 502
+
+
 def commit_master(rules: list[dict], router_comments: bool = False):
     """Validate and store the master with its snapshot; an error response,
     or None on success."""
@@ -923,11 +1037,7 @@ def commit_master(rules: list[dict], router_comments: bool = False):
     except RouterError:
         return router_error()
     except sqlite3.Error as e:
-        logger.log(
-            'error', 'backend',
-            f'master write failed: {e!r}', stdout=True,
-        )
-        return jsonify({'success': False, 'error': 'storage error'}), 502
+        return storage_error('master write', e)
     return None
 
 

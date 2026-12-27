@@ -95,7 +95,7 @@ const CANDS = [
   { mac: '02:00:00:00:00:02', ...OLD_CAND, interface: 'IOT', timestamp: '2026-10-16 10:05:00', comment: 'tv' },
 ];
 const RULE = { device: 'ccr', id: '*1', comment: 'phone', mac: '02:00:00:00:00:01', interface: 'guests', action: 'accept', disabled: false };
-const CONFIG = { global: { log_dir: '/var/log', username: 'admin', port: 8080 }, devices: [{ name: 'ccr', address: '10.0.0.1', capsman: 'yes', wifi: 'no' }] };
+const CONFIG = { global: { log_dir: '/var/log', username: 'admin', port: 8080 }, devices: [{ name: 'ccr', address: '192.0.2.1', port: null, username: null, type: 'capsman' }, { name: 'ax3', address: '192.0.2.2', port: 2222, username: 'patyk', type: 'wifi' }] };
 const PREVIEW = {
   rules: [{ mac: '02:00:00:00:00:01', interface: 'guests', action: 'accept', comment: 'phone', disabled: false, sources: ['ccr', 'ax3'] }],
   conflicts: [{ key: '02:00:00:00:00:01|guests|accept', field: 'comment', values: { ccr: 'phone', ax3: 'mobile' }, default: 'phone' }],
@@ -713,7 +713,7 @@ const PROBES = {
           const ph = await p.evaluate(phoneChecks);
           check(ph.targets.length === 0, `${tag}: ${ph.n} buttons, links and fields are >= 44x44 ${ph.targets.slice(0, 4).join(' | ')}`);
           check(ph.fonts.length === 0, `${tag}: all text >= 12px (smallest ${ph.minFont}px) ${ph.fonts.slice(0, 3).join(' | ')}`);
-          const cardTables = { '/candidates': 'MAC,Interface,Seen,About,Comment', '/configuration': 'Name,Address,Legacy CAPsMAN,WiFi', '/history': 'Time,Change,Rules', '/ACL': 'Device,#,Comment,MAC,Interface,Action,State', '/networks': ['List,VLANs,SSIDs,Why,Network', 'Router,List,VLANs,SSIDs,State,Move', 'List,VLANs,SSIDs,Interfaces,Network'] };
+          const cardTables = { '/candidates': 'MAC,Interface,Seen,About,Comment', '/configuration': 'Name,Address,Type,Port,Username', '/history': 'Time,Change,Rules', '/ACL': 'Device,#,Comment,MAC,Interface,Action,State', '/networks': ['List,VLANs,SSIDs,Why,Network', 'Router,List,VLANs,SSIDs,State,Move', 'List,VLANs,SSIDs,Interfaces,Network'] };
           const wanted = [].concat(cardTables[route] || []);
           // /networks: one proposal table, a member table of each of the two networks, a list table of each of the two read routers
           check(ph.cards.length === (route === '/networks' ? 5 : wanted.length), `${tag}: ${ph.cards.length} card table(s)`);

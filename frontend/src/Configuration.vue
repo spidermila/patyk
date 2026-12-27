@@ -10,20 +10,23 @@
           <dt class="col-sm-3">Port</dt>
           <dd class="col-sm-9">{{ configuration.global.port }}</dd>
         </dl>
-        <h4>Network Devices</h4>
-        <table class="table table-striped table-sm table-stack">
-          <thead>
-            <tr><th>Name</th><th>Address</th><th>Legacy CAPsMAN</th><th>WiFi / new CAPsMAN</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="device in configuration.devices" :key="device.name">
-              <td data-label="Name">{{ device.name }}</td>
-              <td data-label="Address">{{ device.address }}</td>
-              <td data-label="Legacy CAPsMAN">{{ device.capsman }}</td>
-              <td data-label="WiFi">{{ device.wifi }}</td>
-            </tr>
-          </tbody>
-        </table>
+      </div>
+      <h4>Network Devices</h4>
+      <table class="table table-striped table-sm table-stack">
+        <thead>
+          <tr><th>Name</th><th>Address</th><th>Type</th><th>Port</th><th>Username</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="device in configuration.devices" :key="device.name">
+            <td data-label="Name">{{ device.name }}</td>
+            <td data-label="Address">{{ device.address }}</td>
+            <td data-label="Type">{{ device.type === 'capsman' ? 'Legacy CAPsMAN' : 'wifi package' }}</td>
+            <td data-label="Port">{{ port(device) }}</td>
+            <td data-label="Username">{{ username(device) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="page-narrow">
         <router-link to="/" class="btn btn-secondary btn-sm">Back</router-link>
         <br>
       </div>
@@ -39,6 +42,16 @@
         configuration: { global: {}, devices: [] }
       };
     },
+    methods: {
+      port(device) {
+        const global = this.configuration.global.port;
+        return device.port ?? (global ? `${global} (global)` : '22 (default)');
+      },
+      username(device) {
+        const global = this.configuration.global.username;
+        return device.username ?? (global ? `${global} (global)` : 'not set: Patyk skips this device');
+      }
+    },
     mounted() {
       axios.get('/api/configuration')
         .then(response => {
@@ -50,3 +63,9 @@
     }
   };
   </script>
+
+  <style scoped>
+  td {
+    overflow-wrap: anywhere;
+  }
+  </style>

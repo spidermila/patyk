@@ -73,8 +73,20 @@ class RejectUnknown(paramiko.MissingHostKeyPolicy):
         raise HostKeyRejected(f'Server {hostname!r} not found in known_hosts')
 
 
+def loadable_key(path: str) -> bool:
+    """Whether the key file holds a private key paramiko can read."""
+    for kind in (paramiko.RSAKey, paramiko.ECDSAKey, paramiko.Ed25519Key):
+        try:
+            kind.from_private_key_file(path)
+            return True
+        except Exception:  # the exception may hold the file's content
+            pass
+    return False
+
+
 def failure_reason(
     e: Exception, client: paramiko.SSHClient, connected: bool,
+    key_file: str | None,
 ) -> str:
     """Why a session failed, first match wins."""
     if connected:
@@ -87,13 +99,15 @@ def failure_reason(
     if isinstance(e, paramiko.AuthenticationException):
         return 'auth_failed'
     # paramiko re-raises only the last key type's error, so a refused RSA or
-    # ECDSA key ends as SSHException('Invalid key')
+    # ECDSA key ends as SSHException('Invalid key'), as a corrupt file does
     transport = client.get_transport()
     if (
         isinstance(e, paramiko.SSHException) and transport is not None
         and transport.initial_kex_done
     ):
-        return 'auth_failed'
+        return 'error' if key_file and not loadable_key(key_file) else (
+            'auth_failed'
+        )
     return 'unreachable'
 
 
@@ -275,13 +289,13 @@ class Device:
         """Run one RouterOS command, return its output lines."""
         key_file = self.conf.private_key_file or None
         client = paramiko.SSHClient()
-        if KNOWN_HOSTS.exists():
-            client.load_host_keys(str(KNOWN_HOSTS))
-            client.set_missing_host_key_policy(RejectUnknown())
-        else:
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         connected = False
         try:
+            if KNOWN_HOSTS.exists():
+                client.load_host_keys(str(KNOWN_HOSTS))
+                client.set_missing_host_key_policy(RejectUnknown())
+            else:
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
             client.connect(
                 hostname=self.address,
                 port=self.port,
@@ -300,8 +314,14 @@ class Device:
         except (paramiko.SSHException, OSError, EOFError) as e:
             raise RouterUnreachable(
                 f'router unreachable: {e!r}',
-                failure_reason(e, client, connected),
+                failure_reason(e, client, connected, key_file),
             ) from e
+        except ValueError as e:
+            # a binary key or known_hosts file raises UnicodeDecodeError, whose
+            # repr is the whole file: keep the type name only, and no chain
+            raise RouterUnreachable(
+                f'SSH setup failed: {type(e).__name__}', 'error',
+            ) from None
         finally:
             client.close()
         if status != 0:

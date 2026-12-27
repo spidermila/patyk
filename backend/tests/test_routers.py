@@ -11,10 +11,12 @@ from backend_libs.routers import DeviceError
         (validators.device_name, '  ap 1  ', 'ap 1'),
         (validators.device_name, 'x' * 40, 'x' * 40),
         (validators.device_name, 'masters', 'masters'),
+        (validators.device_name, 'cafe\u0301', 'caf\u00e9'),
         (validators.device_address, '192.0.2.7', '192.0.2.7'),
         (validators.device_address, '2001:db8::1', '2001:db8::1'),
         (validators.device_address, 'router-1.example', 'router-1.example'),
         (validators.device_address, '1.a', '1.a'),
+        (validators.device_address, 'a' * 63 + '.b', 'a' * 63 + '.b'),
         (validators.device_port, None, None),
         (validators.device_port, 1, 1),
         (validators.device_port, 65535, 65535),
@@ -37,6 +39,10 @@ def test_valid_device_values(check, value, expected):
         (validators.device_name, '-a', 'start with a letter or digit'),
         (validators.device_name, 'a/b', 'must not contain'),
         (validators.device_name, 'a|b', 'must not contain'),
+        (validators.device_name, '\u3164', '1 to 40 printable'),
+        (validators.device_name, 'r1\u3164', '1 to 40 printable'),
+        (validators.device_name, 'r1\ufe0f', '1 to 40 printable'),
+        (validators.device_name, 'r1\u2800', '1 to 40 printable'),
         (validators.device_name, 'MaStEr', 'reserved'),
         (validators.device_address, 7, 'address must be a string'),
         (validators.device_address, '', 'IPv4'),
@@ -48,6 +54,8 @@ def test_valid_device_values(check, value, expected):
         (validators.device_address, 'router-1:22', 'IPv4'),
         (validators.device_address, ' router-1', 'IPv4'),
         (validators.device_address, 'router..1', 'IPv4'),
+        (validators.device_address, 'a' * 64, 'IPv4'),
+        (validators.device_address, 'b.' + 'a' * 64, 'IPv4'),
         (validators.device_address, '.'.join(['abcdefgh'] * 29), 'IPv4'),
         (validators.device_port, 0, 'whole number'),
         (validators.device_port, 65536, 'whole number'),
@@ -318,3 +326,18 @@ def test_an_edit_without_a_rename_keeps_the_state(db):
     )
     assert named(store) == before
     assert routers.get(store, 'r1')['port'] == 2
+
+
+def test_a_name_that_only_looks_new_is_taken(store):
+    decomposed, composed = 'cafe\u0301', 'caf\u00e9'
+    store.import_config(config([dev(decomposed, '192.0.2.1')]))
+    history = History(store, 1)
+    assert refused((store, history), {**NEW, 'name': composed}) == (
+        409, 'name_taken', 'name',
+    )
+    row = routers.get(store, decomposed)
+    # the stored spelling passes unchanged, the other one rewrites it
+    assert routers.check(store, history, {'name': decomposed}, row) == row
+    assert routers.check(
+        store, history, {'name': composed}, row,
+    )['name'] == composed

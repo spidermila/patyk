@@ -1,6 +1,5 @@
 import json
 import socket
-import threading
 from datetime import datetime
 
 import paramiko
@@ -756,53 +755,6 @@ def test_the_poll_script_has_no_network_sections(tmp_path):
     assert 'vlan' not in d.cmds[0]
 
 
-class Server(paramiko.ServerInterface):
-    def check_auth_publickey(self, username, key):
-        return paramiko.AUTH_FAILED
-
-
-@pytest.fixture(scope='module')
-def keys(tmp_path_factory):
-    """Throwaway keys: the fake router's host key and one client key file
-    per type."""
-    folder = tmp_path_factory.mktemp('keys')
-    paramiko.RSAKey.generate(2048).write_private_key_file(str(folder / 'rsa'))
-    paramiko.ECDSAKey.generate().write_private_key_file(str(folder / 'ecdsa'))
-    (folder / 'broken').write_text('not a key')
-    return folder
-
-
-@pytest.fixture
-def ssh_server():
-    """A real paramiko server on loopback that refuses every login; `close`
-    drops the connection before the handshake."""
-    host_key = paramiko.ECDSAKey.generate()
-    transports: list[paramiko.Transport] = []
-    servers: list[socket.socket] = []
-
-    def start(close=False):
-        sock = socket.create_server(('127.0.0.1', 0))
-        servers.append(sock)
-
-        def serve():
-            conn, _ = sock.accept()
-            if close:
-                conn.recv(1)
-                conn.close()
-                return
-            transport = paramiko.Transport(conn)
-            transports.append(transport)
-            transport.add_server_key(host_key)
-            transport.start_server(threading.Event(), Server())
-        threading.Thread(target=serve, daemon=True).start()
-        return sock.getsockname()[1]
-    yield start
-    for transport in transports:
-        transport.close()
-    for sock in servers:
-        sock.close()
-
-
 def reason_of(tmp_path, port, key_file):
     d = Device(
         Config(private_key_file=str(key_file)), 'router-1', '127.0.0.1',
@@ -822,20 +774,16 @@ def test_a_refused_key_is_auth_failed(
 
 
 @pytest.mark.parametrize(
-    'key, reason', [('missing', 'error'), ('.', 'error')],
+    'key, reason', [
+        ('missing', 'error'), ('.', 'error'), ('broken', 'error'),
+        ('empty', 'error'), ('binary', 'error'),
+    ],
 )
 def test_an_unusable_key_file_is_an_error(
     tmp_path, monkeypatch, keys, ssh_server, key, reason,
 ):
     monkeypatch.chdir(tmp_path)
     assert reason_of(tmp_path, ssh_server(), keys / key) == reason
-
-
-def test_a_corrupt_key_file_is_auth_failed(
-    tmp_path, monkeypatch, keys, ssh_server,
-):
-    monkeypatch.chdir(tmp_path)
-    assert reason_of(tmp_path, ssh_server(), keys / 'broken') == 'auth_failed'
 
 
 @pytest.mark.parametrize(
@@ -896,3 +844,29 @@ def test_a_failure_after_login_is_read_failed(tmp_path, monkeypatch):
     monkeypatch.setattr(paramiko.SSHClient, 'connect', lambda *a, **k: None)
     monkeypatch.setattr(paramiko.SSHClient, 'exec_command', boom)
     assert reason_of(tmp_path, 22, '') == 'read_failed'
+
+
+@pytest.mark.parametrize('content', [b'\xff\xfe junk', None])
+def test_an_unreadable_known_hosts_is_an_error(tmp_path, monkeypatch, content):
+    monkeypatch.chdir(tmp_path)
+    hosts = tmp_path / 'config' / 'known_hosts'
+    hosts.parent.mkdir()
+    if content is None:
+        hosts.mkdir()
+    else:
+        hosts.write_bytes(content)
+    assert reason_of(tmp_path, 22, '') == 'error'
+
+
+def test_a_refused_login_without_a_key_file_is_auth_failed(
+    tmp_path, monkeypatch,
+):
+    def boom(client, *a, **k):
+        client._transport = type(
+            'T', (), {
+                'initial_kex_done': True, 'close': lambda s: None,
+            },
+        )()
+        raise paramiko.SSHException('x')
+    monkeypatch.setattr(paramiko.SSHClient, 'connect', boom)
+    assert reason_of(tmp_path, 22, '') == 'auth_failed'

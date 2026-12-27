@@ -11,6 +11,7 @@ from backend_libs.device import RouterUnreachable
 from backend_libs.sightings import CURSOR
 from backend_libs.sightings import POLL_STATUS
 from conftest import AUTH
+from conftest import binary_key
 from conftest import CONFIG
 from conftest import load_backend
 from conftest import MAC
@@ -21,6 +22,7 @@ from samples import CCR_REG
 from samples import LEASE
 from samples import log_row
 
+REAL_RUN = Device.run  # before load_backend replaces it with the fake
 NEW = {
     'name': 'r3', 'address': '192.0.2.3', 'capsman': False, 'wifi': True,
 }  # dict: a devices row in config.yaml's shape
@@ -958,3 +960,85 @@ def test_a_changed_config_with_the_flag_replaces_edits(
         config_text=CONFIG.replace('192.0.2.2', '192.0.2.22'),
     )
     assert [d.name for d in again.devices] == ['r1', 'r2']
+
+
+def test_a_binary_key_never_reaches_a_log(
+    client, mod, monkeypatch, tmp_path, ssh_server, capsys,
+):
+    key = binary_key()
+    (tmp_path / 'key.der').write_bytes(key)
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    snap = mod.history.list()[0]['id']
+    port = ssh_server()
+    monkeypatch.setattr(Device, 'run', REAL_RUN)
+    mod.cm.cfg.private_key_file = str(tmp_path / 'key.der')
+    for d in mod.devices:
+        d.address, d.port = '127.0.0.1', port
+    r = post(
+        client, '/api/devices/test',
+        {'address': '127.0.0.1', 'port': port, 'type': 'wifi'},
+    )
+    assert r.get_json() == {'success': False, 'result': 'error'}
+    assert mod.poller.run_once() == {
+        'r1': 'router error', 'r2': 'router error',
+    }
+    mod.refresh_all()
+    client.get(f'/api/history/{snap}/diff', headers=AUTH)
+    logged = mod.logger.log_file.read_text() + capsys.readouterr().out
+    for line in (
+        'new device - test failed', 'r1 - poll failed',
+        'r1 - refresh failed', 'r1 - refetch failed',
+    ):
+        assert line in logged
+    assert 'UnicodeDecodeError' in logged
+    for start in range(0, len(key) - 16, 16):
+        assert repr(key[start:start + 16])[2:-1] not in logged
+
+
+def test_a_rule_on_a_network_shows_no_network_on_an_added_router(client, mod):
+    assert post(client, '/api/master/import', {}).status_code == 200
+    net = post(client, '/api/networks', {'name': 'n'}).get_json()['network']
+    r = post(
+        client, '/api/master/rule', {
+            'mac': MAC, 'interface': f'@{net}', 'action': 'accept',
+            'comment': 'c',
+        },
+    )
+    rule = r.get_json()['rule']['id']
+    mod.fake.acl['r3'] = []
+    assert post(client, '/api/devices', ADD).status_code == 200
+    master = client.get('/api/master', headers=AUTH).get_json()
+    assert master['status'][rule]['r3'] == {'state': 'no_network'}
+    findings = client.get(
+        '/api/master/inconsistencies', headers=AUTH,
+    ).get_json()['findings']
+    missing = [f for f in findings if f['device'] == 'r3']
+    assert missing and all(
+        f['rule']['interface'] != f'@{net}' for f in missing
+    )
+
+
+@pytest.mark.parametrize(
+    'url', ['/api/devices', '/api/devices/update', '/api/devices/delete'],
+)
+def test_a_stalled_device_body_does_not_hold_the_write_lock(
+    mod, monkeypatch, url,
+):
+    events: list[str] = []
+    monkeypatch.setattr(mod, 'write_lock', SpyLock(events))
+    mod.app.test_client().post(
+        url, input_stream=SpyBody(events), content_length=2,
+        content_type='application/json', headers=AUTH,
+    )
+    assert events.index('read') < events.index('lock')
+    assert events[events.index('lock'):] == ['lock']
+
+
+def test_a_stalled_test_body_takes_no_lock_at_all(mod, monkeypatch):
+    events: list[str] = []
+    monkeypatch.setattr(mod, 'write_lock', SpyLock(events))
+    mod.app.test_client().post(
+        '/api/devices/test', input_stream=SpyBody(events), content_length=2,
+        content_type='application/json', headers=AUTH,
+    )
+    assert 'read' in events and 'lock' not in events

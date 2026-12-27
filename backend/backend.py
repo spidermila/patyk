@@ -723,9 +723,7 @@ def probe_device(row: dict) -> Device:
     """A Device for a test: not in `devices`, so it can never write."""
     d = cm.build({**row, 'name': row.get('name') or 'new device'})
     if d is None:
-        raise routers.DeviceError(
-            400, 'username is required: no global username is set', 'username',
-        )
+        raise routers.username_required()
     return d
 
 

@@ -6,6 +6,12 @@ from backend_libs.config import Config
 from backend_libs.device import Device
 from backend_libs.logger import Logger
 
+DEFAULT_PORT = 22  # int
+
+
+def effective_port(own: int | None, global_port: int | None) -> int:
+    return own or global_port or DEFAULT_PORT
+
 
 class ConfigManager:
     def __init__(self, filename: str | pathlib.Path) -> None:
@@ -49,13 +55,7 @@ class ConfigManager:
                 stdout=True,
             )
             return None
-        # Use port from device, global or 22
-        if 'port' in dev:
-            port = dev['port']
-        elif cfg.port:
-            port = cfg.port
-        else:
-            port = 22
+        port = effective_port(dev.get('port'), cfg.port)
 
         if 'capsman' in dev:
             capsman = dev['capsman']

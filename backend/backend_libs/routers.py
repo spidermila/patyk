@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend_libs import validators
+from backend_libs.configmanager import effective_port
 from backend_libs.history import History
 from backend_libs.lastused import STATE
 from backend_libs.sightings import CURSOR
@@ -21,7 +22,6 @@ CHECKS: dict[str, Callable[[object], Any]] = {
     'username': validators.device_username,
     'type': validators.device_type,
 }
-DEFAULT_PORT = 22  # int
 NAMED_TABLES = ('network_members', 'rule_use')  # rows that are only live state
 HISTORY_TABLES = ('sightings', 'sessions')  # rows kept after a removal
 
@@ -34,6 +34,12 @@ class DeviceError(Exception):
         self.status = status
         self.error = error
         self.field = field
+
+
+def username_required() -> DeviceError:
+    return DeviceError(
+        400, 'username is required: no global username is set', 'username',
+    )
 
 
 def get(store: Store, name: object) -> dict | None:
@@ -57,7 +63,7 @@ def address_key(row: dict, gl: dict) -> tuple[object, int]:
         address: object = ipaddress.ip_address(row['address'])
     except ValueError:
         address = row['address'].casefold()
-    return address, row.get('port') or gl.get('port') or DEFAULT_PORT
+    return address, effective_port(row.get('port'), gl.get('port'))
 
 
 def check(
@@ -87,9 +93,7 @@ def check(
         except ValueError as e:
             raise DeviceError(400, str(e), field) from e
         if field == 'username' and value is None and not gl.get('username'):
-            raise DeviceError(
-                400, 'username is required: no global username is set', field,
-            )
+            raise username_required()
         if row is None or value != old[field]:
             changed[field] = value
     new = dict(row or {})
@@ -106,7 +110,10 @@ def check(
     ]
     if 'name' in changed:
         name = changed['name']
-        if any(d['name'].casefold() == name.casefold() for d in others):
+        if any(
+            validators.nfc(d['name']).casefold() == name.casefold()
+            for d in others
+        ):
             raise DeviceError(409, 'name_taken', 'name')
         if row and name in history.device_names():
             raise DeviceError(409, 'name_in_history', 'name')

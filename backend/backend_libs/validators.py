@@ -1,5 +1,6 @@
 import ipaddress
 import re
+import unicodedata
 
 MAC_RE = re.compile(
     r'(?:[0-9A-F]{2}([:-])(?:[0-9A-F]{2}\1){4}[0-9A-F]{2}'
@@ -19,7 +20,13 @@ MAX_DEVICE_NAME = 40  # int: characters
 MAX_HOSTNAME = 253  # int: characters
 MAX_PORT = 65535  # int
 DEVICE_TYPES = ('capsman', 'wifi')  # tuple[str, ...]
-HOSTNAME_RE = re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*')
+HOSTNAME_RE = re.compile(r'[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*')
+# printable to str.isprintable, yet drawn as nothing: fillers, the blank
+# braille cell, variation selectors and the grapheme joiner
+INVISIBLE_RE = re.compile(
+    '[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164'
+    '\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]',
+)
 # no `+`: RouterOS reads it as the start of console flags
 USERNAME_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
 
@@ -105,9 +112,17 @@ def flag(value: object, what: str) -> bool:
     return value
 
 
+def nfc(name: str) -> str:
+    """One spelling for names that look the same."""
+    return unicodedata.normalize('NFC', name)
+
+
 def device_name(value: object) -> str:
-    v = _text(value, 'name').strip()
-    if not 0 < len(v) <= MAX_DEVICE_NAME or not v.isprintable():
+    v = nfc(_text(value, 'name').strip())
+    if (
+        not 0 < len(v) <= MAX_DEVICE_NAME or not v.isprintable()
+        or INVISIBLE_RE.search(v)
+    ):
         raise ValueError(
             f'name must be 1 to {MAX_DEVICE_NAME} printable characters',
         )

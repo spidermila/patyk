@@ -211,69 +211,73 @@ def clean_rule_use(name: str, rules: list[dict], now: datetime) -> None:
         )
 
 
-def refresh_all() -> None:
-    """One SSH exec per router for the ACL, the rejection log and the
-    insight sections."""
-    for d in devices:
-        asked = time.monotonic()
-        now = datetime.now()
-        since = {
-            'log': (store.get_setting(sightings.CURSOR) or {}).get(d.name),
-            'rej': None,
-        }
+def refresh_device(d: Device) -> None:
+    """One SSH exec: the ACL, the rejection log and the insight
+    sections."""
+    asked = time.monotonic()
+    now = datetime.now()
+    since = {
+        'log': (store.get_setting(sightings.CURSOR) or {}).get(d.name),
+        'rej': None,
+    }
+    try:
+        since['rej'] = lastused.rej_bound(store, d.name, now)
+    except Exception as e:
+        logger.log(
+            'error', d.name, f'last-used failed: {e!r}', stdout=True,
+        )
+    try:
+        rules, entries, extra = d.refresh(since)
+    except Exception as e:
+        failed.add(d.name)
+        net_failed.add(d.name)
+        leases_now[d.name] = None
+        logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
+        return
+    unread = any(extra[t] is None for t in NET_KEYS)
+    try:
+        if rules is None:
+            raise RouterError('the ACL section failed on the router')
+        validate_rules(rules)
+    except Exception as e:
+        failed.add(d.name)
+        unread = True
+        logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
+    else:
+        acl[d.name] = rules
+        failed.discard(d.name)
+        clean_rule_use(d.name, rules, now)
+    if unread:
+        net_failed.add(d.name)
+    else:
+        net_failed.discard(d.name)
+    absorb_insights(d, extra, asked)
+    if entries is None:
+        logger.log(
+            'error', d.name,
+            'log read failed: section failed on the router', stdout=True,
+        )
+    else:
+        logs.ingest(d.name, entries)
+    if (
+        entries is not None and d.name not in failed and
+        lists_read(d.name)
+    ):
         try:
-            since['rej'] = lastused.rej_bound(store, d.name, now)
+            lastused.refresh(
+                store, d.name, acl[d.name],
+                insights.interface_lists(net_rows.get(d.name, {})),
+                entries, now,
+            )
         except Exception as e:
             logger.log(
                 'error', d.name, f'last-used failed: {e!r}', stdout=True,
             )
-        try:
-            rules, entries, extra = d.refresh(since)
-        except Exception as e:
-            failed.add(d.name)
-            net_failed.add(d.name)
-            leases_now[d.name] = None
-            logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
-            continue
-        unread = any(extra[t] is None for t in NET_KEYS)
-        try:
-            if rules is None:
-                raise RouterError('the ACL section failed on the router')
-            validate_rules(rules)
-        except Exception as e:
-            failed.add(d.name)
-            unread = True
-            logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
-        else:
-            acl[d.name] = rules
-            failed.discard(d.name)
-            clean_rule_use(d.name, rules, now)
-        if unread:
-            net_failed.add(d.name)
-        else:
-            net_failed.discard(d.name)
-        absorb_insights(d, extra, asked)
-        if entries is None:
-            logger.log(
-                'error', d.name,
-                'log read failed: section failed on the router', stdout=True,
-            )
-        else:
-            logs.ingest(d.name, entries)
-        if (
-            entries is not None and d.name not in failed and
-            lists_read(d.name)
-        ):
-            try:
-                lastused.refresh(
-                    store, d.name, acl[d.name],
-                    insights.interface_lists(net_rows.get(d.name, {})),
-                    entries, now,
-                )
-            except Exception as e:
-                logger.log(
-                    'error', d.name, f'last-used failed: {e!r}', stdout=True,
-                )
+
+
+def refresh_all() -> None:
+    for d in devices:
+        refresh_device(d)
     rebuild_candidates()
 
 
@@ -407,8 +411,14 @@ def ensure_snapshot() -> None:
     g.snapshotted = True
 
 
-for _d in devices:
-    _d.before_write = ensure_snapshot
+def put_devices(new: list[Device]) -> None:
+    """The only code that changes `devices`."""
+    for d in new:
+        d.before_write = ensure_snapshot
+    devices[:] = new  # in place: the poller holds this list object
+
+
+put_devices(list(devices))
 
 
 def fetch_missing() -> None:
@@ -438,6 +448,9 @@ def save_master(rules: list[dict], router_comments: bool = False) -> None:
 def locked(fn: Callable) -> Callable:
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        # a slow body read under the lock would yield to a second writer,
+        # whose acquire() then blocks the only OS thread for good
+        request.get_data()
         with write_lock:
             return fn(*args, **kwargs)
     return wrapper
@@ -495,6 +508,7 @@ def get_candidates():
 
 
 @app.route('/api/candidates/refresh', methods=['GET'])
+@locked
 def refresh_candidates():
     logger.log(
         'info',
@@ -931,6 +945,7 @@ def import_preview() -> dict | None:
 
 
 @app.route('/api/master/import/preview', methods=['POST'])
+@locked
 def master_import_preview():
     preview = import_preview()
     if preview is None:
@@ -1443,6 +1458,10 @@ def build_plan(
                 'flow': g.summary, 'target': new_master,
                 'remove_extras': opts['remove_extras'],
                 'names': sorted(opts['names']), 'devices': entries,
+                'configured': [
+                    [d.name, d.address, d.port, d.username, d.capsman]
+                    for d in devices
+                ],
             },
         ),
         'master_changes': ['master order changes'] if changed else [],
@@ -1867,12 +1886,13 @@ def network_write(what: str, change: Callable[[dict], dict | None]):
     extra response fields. A change that makes two master rules the same rule
     on a router (a twin pair there that was not) is refused with
     `makes_twin_rules` and rolled back whole."""
+    data = json_body()
     with write_lock:
         try:
             with store.transaction():
                 rules = master.load(store) or []
                 before = networks.lists(networks.load(store)[1])
-                extra = change(json_body())
+                extra = change(data)
                 after = networks.lists(networks.load(store)[1])
                 if networks.twin_pairs(rules, after) - networks.twin_pairs(
                     rules, before,
@@ -2026,6 +2046,7 @@ def get_history(snapshot_id):
 
 
 @app.route('/api/history/<snapshot_id>/diff', methods=['GET'])
+@locked
 def history_diff(snapshot_id):
     """Snapshot against the routers and the master as they are now."""
     snapshot, failure = snapshot_or_404(snapshot_id)

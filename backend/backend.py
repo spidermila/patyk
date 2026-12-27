@@ -583,6 +583,7 @@ def master_candidate(rules: list[dict], mac: str, action: str, comment: str):
 
 @locked
 def apply_mac_action(action: str):
+    require_devices()
     data = json_body()
     try:
         mac = validators.mac(data.get('mac'))
@@ -869,6 +870,25 @@ def device_update(data: dict):
     )
 
 
+@app.route('/api/devices/delete', methods=['POST'])
+@device_body('device', 'confirm')
+@locked
+def device_delete(data: dict):
+    if data.get('confirm') is not True:
+        raise routers.DeviceError(400, 'confirm must be true', 'confirm')
+    row = routers.get(store, data.get('device'))
+    if row is None:
+        raise routers.DeviceError(404, 'device not found')
+    name = row['name']
+    try:
+        change_devices(lambda: routers.remove(store, name), name)
+    except sqlite3.Error as e:
+        return storage_error('device delete', e)
+    logger.log('info', 'backend', f'device removed: {name}', stdout=True)
+    after_write([])
+    return jsonify({'success': True})
+
+
 @app.route('/api/acl', methods=['GET'])
 def get_acl():
     return jsonify(all_rules())
@@ -1119,9 +1139,17 @@ def import_preview() -> dict | None:
     )
 
 
+def require_devices() -> None:
+    """With no router there is nothing to read; an import would store an
+    empty master."""
+    if not devices:
+        raise routers.DeviceError(409, 'no_devices')
+
+
 @app.route('/api/master/import/preview', methods=['POST'])
 @locked
 def master_import_preview():
+    require_devices()
     preview = import_preview()
     if preview is None:
         return router_error()
@@ -1131,6 +1159,7 @@ def master_import_preview():
 @app.route('/api/master/import', methods=['POST'])
 @locked
 def master_import():
+    require_devices()
     data = json_body()
     if master.load(store) is not None and data.get('replace') is not True:
         return jsonify(

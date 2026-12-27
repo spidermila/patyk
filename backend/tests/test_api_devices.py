@@ -143,6 +143,7 @@ ADD = {'name': 'r3', 'address': '192.0.2.3', 'type': 'wifi'}
 RULE = acl_row(**{'.id': '*7', 'action': 'reject', 'interface': 'guest'})
 ROUTES = [
     '/api/devices/test', '/api/devices', '/api/devices/update',
+    '/api/devices/delete',
 ]  # list[str]: every device POST route
 
 
@@ -359,7 +360,17 @@ def test_no_response_holds_the_key_path_or_password(tmp_path, monkeypatch):
         ),
         client.post('/api/devices', json=ADD, headers=auth),
     ]
-    assert [a.status_code for a in answers] == [200, 200, 502, 200, 200]
+    answers += [
+        client.post(
+            '/api/devices/update', json={'device': 'r3', 'port': 2},
+            headers=auth,
+        ),
+        client.post(
+            '/api/devices/delete', json={'device': 'r3', 'confirm': True},
+            headers=auth,
+        ),
+    ]
+    assert [a.status_code for a in answers] == [200, 200, 502] + [200] * 4
     for a in answers:
         assert b'/k/id' not in a.data and b's3cret' not in a.data
         assert b'private_key_file' not in a.data
@@ -651,3 +662,299 @@ def test_a_router_that_never_answered_can_be_renamed(client, mod):
     assert update(client, 'r1', name='r9').status_code == 200
     assert mod.failed == {'r9'}
     assert 'r9' not in mod.acl and 'r9' not in mod.logs.logs
+
+
+def delete(client, device, confirm=True):
+    return post(
+        client, '/api/devices/delete',
+        {'device': device, 'confirm': confirm},
+    )
+
+
+def rows_of(mod, table):
+    return [tuple(r) for r in mod.store.query(f'SELECT * FROM {table}')]
+
+
+@pytest.fixture
+def used(client, mod):
+    """r1 with every kind of state a device can have, and a master."""
+    mod.fake.regs = {'r1': [json.dumps(CCR_REG)]}
+    mod.fake.leases = {'r1': [json.dumps(LEASE)]}
+    mod.fake.wifilog = {
+        'r1': [json.dumps(log_row(CAPS_CONNECTED, '2026-12-14 11:00:00'))],
+    }
+    assert post(client, '/api/master/import', {}).status_code == 200
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    mod.refresh_all()
+    mod.poller.run_once()
+    mod.poller.states['r1'] = 'ok'
+    mod.failed.add('r1')
+    mod.net_failed.add('r1')
+    mod.net_rows['r1'] = {'vlan': []}
+    mod.store.execute(
+        'INSERT INTO network_members (device, list) VALUES (?, ?)',
+        ('r1', 'private'),
+    )
+    mod.store.execute(
+        'INSERT OR REPLACE INTO rule_use VALUES (?, ?, ?, ?, ?, ?)',
+        ('r1', '*1', '', 'private', 'reject', '2026-01-01 00:00:00'),
+    )
+    return client
+
+
+def test_removing_a_device(used, mod, monkeypatch):
+    kept = {
+        t: rows_of(mod, t)
+        for t in ('master_rules', 'snapshots', 'rule_origin', 'sightings')
+    }
+    open_before = mod.store.query(
+        "SELECT * FROM sessions WHERE device='r1' AND ended IS NULL",
+    )
+    assert all(kept.values()) and open_before
+    failing(monkeypatch, AssertionError('no SSH'))
+    reads = len(mod.fake.read_attempts)
+    assert all((mod.acl['r1'], mod.leases_now['r1'], mod.logs.logs['r1']))
+    r = delete(used, 'r1')
+    assert (r.status_code, r.get_json()) == (200, {'success': True})
+    assert len(mod.fake.read_attempts) == reads
+    assert {t: rows_of(mod, t) for t in kept} == kept
+    assert [d.name for d in mod.devices] == ['r2']
+    for table in ('network_members', 'rule_use'):
+        assert not mod.store.query(f"SELECT 1 FROM {table} WHERE device='r1'")
+    sessions = mod.store.query("SELECT * FROM sessions WHERE device='r1'")
+    assert len(sessions) >= len(open_before)
+    assert all(s['ended'] is not None for s in sessions)
+    assert 'r1' not in mod.store.get_setting('_rule_use')
+    assert 'r1' not in mod.store.get_setting(CURSOR)
+    assert 'r1' not in mod.store.get_setting(POLL_STATUS)['devices']
+    for cache in (
+        mod.acl, mod.net_rows, mod.leases_now, mod.logs.logs,
+        mod.poller.states, mod.store.reg_read, mod.failed, mod.net_failed,
+    ):
+        assert 'r1' not in cache
+    assert 'device removed: r1' in mod.logger.log_file.read_text()
+
+
+def test_a_removed_device_is_absent_everywhere(used, mod):
+    mod.failed.discard('r1')
+    assert delete(used, 'r1').status_code == 200
+
+    def get(url):
+        return used.get(url, headers=AUTH).get_json()
+    assert {x['device'] for x in get('/api/acl')} == {'r2'}
+    assert get('/api/master')['devices'] == ['r2']
+    checked = post(used, '/api/acl/check', {'mac': MAC}).get_json()
+    assert [x['device'] for x in checked['results']] == ['r2', 'master']
+    assert [d['name'] for d in get('/api/networks')['devices']] == ['r2']
+    assert get('/api/candidates') == []
+    assert 'r1' not in {
+        x['device'] for x in get(f'/api/mac/{MAC}/details')['device_rules']
+    }
+    preview = post(used, '/api/master/sync', {'dry_run': True}).get_json()
+    assert [e['device'] for e in preview['devices']] == ['r2']
+
+
+@pytest.mark.parametrize(
+    'body, status', [
+        ({'device': 'r1'}, 400),
+        ({'device': 'r1', 'confirm': 1}, 400),
+        ({'device': 'nope'}, 400),
+        ({'device': 'nope', 'confirm': True}, 404),
+        ({'confirm': True}, 404),
+    ],
+)
+def test_delete_refusals(client, mod, body, status):
+    assert post(client, '/api/devices/delete', body).status_code == status
+    assert names(client) == ['r1', 'r2']
+
+
+def test_a_failed_commit_of_a_delete_changes_nothing(used, mod, monkeypatch):
+    before = state(mod)
+    monkeypatch.setattr(mod.store, 'conn', FailCommit(mod.store.conn))
+    r = delete(used, 'r1')
+    assert (r.status_code, r.get_json()['error']) == (502, 'storage error')
+    assert state(mod) == before
+
+
+@pytest.mark.parametrize('change', ['delete', 'rename'])
+def test_a_poll_in_flight_stores_nothing_under_the_old_name(
+    client, mod, monkeypatch, change,
+):
+    mod.fake.regs = {'r1': [json.dumps(CCR_REG)]}
+    device = mod.devices[0]
+    real = device.poll
+
+    def poll(cursor):
+        found = real(cursor)
+        if change == 'delete':
+            assert delete(client, 'r1').status_code == 200
+        else:
+            assert update(client, 'r1', name='r9').status_code == 200
+        return found
+    monkeypatch.setattr(device, 'poll', poll)
+    assert 'r1' not in mod.poller.run_once()
+    for table in ('sessions', 'sightings'):
+        assert not mod.store.query(f"SELECT 1 FROM {table} WHERE device='r1'")
+    assert 'r1' not in mod.poller.states
+    assert 'r1' not in mod.store.get_setting(POLL_STATUS)['devices']
+
+
+def test_removing_a_device_lifts_its_twin_conflict(client, mod):
+    assert post(client, '/api/master/import', {}).status_code == 200
+    net = post(client, '/api/networks', {'name': 'n'}).get_json()['network']
+    mod.store.execute(
+        'INSERT INTO network_members (device, list, network) '
+        'VALUES (?, ?, ?)', ('r1', 'guest', net),
+    )
+    rule = {'mac': MAC, 'action': 'accept', 'comment': 'c'}
+    assert post(
+        client, '/api/master/rule', {**rule, 'interface': 'guest'},
+    ).status_code == 200
+    body = {**rule, 'interface': f'@{net}'}
+    r = post(client, '/api/master/rule', body)
+    assert r.status_code == 409, r.get_json()
+    assert delete(client, 'r1').status_code == 200
+    assert post(client, '/api/master/rule', body).status_code == 200
+
+
+@pytest.mark.parametrize('change', ['add', 'address'])
+@pytest.mark.parametrize('flow', ['sync', 'rollback'])
+def test_a_plan_previewed_before_a_device_change_is_not_applied(
+    client, mod, change, flow,
+):
+    assert post(client, '/api/master/import', {}).status_code == 200
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    body = {'accept_verdict_changes': True}
+    if flow == 'sync':
+        url = '/api/master/sync'
+    else:
+        url = f"/api/history/{mod.history.list()[0]['id']}/rollback"
+        body |= {'devices': ['r1'], 'restore_master': False}
+    preview = post(client, url, {**body, 'dry_run': True}).get_json()
+    if change == 'add':
+        assert post(client, '/api/devices', ADD).status_code == 200
+    else:
+        assert update(client, 'r1', address='192.0.2.9').status_code == 200
+    writes = len(mod.fake.writes)
+    r = post(
+        client, url, {**body, 'confirm': True, 'state': preview['state']},
+    )
+    assert r.status_code == 409 and r.get_json()['error'] == 'stale'
+    assert len(mod.fake.writes) == writes
+
+
+def test_an_added_again_name_meets_its_history(client, mod):
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    snap = mod.history.list()[0]['id']
+    delete(client, 'r1')
+    diff = client.get(f'/api/history/{snap}/diff', headers=AUTH).get_json()
+    assert diff['devices'][0]['warning'] == 'no longer configured'
+    r = post(
+        client, '/api/devices',
+        {'name': 'r1', 'address': '192.0.2.1', 'type': 'capsman'},
+    )
+    assert r.get_json()['in_history'] is True
+    diff = client.get(f'/api/history/{snap}/diff', headers=AUTH).get_json()
+    entry = next(e for e in diff['devices'] if e['device'] == 'r1')
+    assert 'warning' not in entry and 'error' not in entry
+
+
+@pytest.fixture
+def empty(client, mod):
+    assert delete(client, 'r1').status_code == 200
+    assert delete(client, 'r2').status_code == 200
+    assert mod.devices == []
+    return client
+
+
+@pytest.mark.parametrize(
+    'url, body', [
+        ('/api/master/import/preview', {}),
+        ('/api/master/import', {'replace': True}),
+        ('/api/candidate/allow', {'mac': MAC, 'comment': 'c'}),
+        ('/api/candidate/reject', {'mac': MAC, 'comment': 'c'}),
+    ],
+)
+@pytest.mark.parametrize('initialised', [False, True])
+def test_no_devices(client, mod, url, body, initialised):
+    if initialised:
+        assert post(client, '/api/master/import', {}).status_code == 200
+    delete(client, 'r1')
+    delete(client, 'r2')
+    before = mod.master.load(mod.store)
+    r = post(client, url, body)
+    assert (r.status_code, r.get_json()) == (
+        409, {'success': False, 'error': 'no_devices'},
+    )
+    assert mod.master.load(mod.store) == before
+
+
+def test_pages_work_with_no_devices(client, mod):
+    assert post(client, '/api/master/import', {}).status_code == 200
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    snap = mod.history.list()[0]['id']
+    delete(client, 'r1')
+    delete(client, 'r2')
+    for url in (
+        '/api/configuration', '/api/acl', '/api/candidates',
+        '/api/candidates/refresh', '/api/acl/interfaces', '/api/master',
+        '/api/master/inconsistencies', '/api/networks', '/api/history',
+        f'/api/history/{snap}', f'/api/history/{snap}/diff',
+        '/api/poll/status', f'/api/mac/{MAC}/details',
+    ):
+        assert client.get(url, headers=AUTH).status_code == 200, url
+    assert client.get('/api/acl', headers=AUTH).get_json() == []
+    assert client.get('/api/master', headers=AUTH).get_json()['devices'] == []
+    assert post(client, '/api/acl/check', {'mac': MAC}).status_code == 200
+    assert post(
+        client, '/api/acl/disable', {'device': 'r1', 'id': '*1'},
+    ).status_code == 404
+    r = post(
+        client, '/api/master/rule',
+        {'mac': MAC, 'interface': '', 'action': 'accept', 'comment': 'c'},
+    )
+    assert (r.status_code, r.get_json()['results']) == (200, [])
+    assert post(
+        client, '/api/master/sync', {'dry_run': True},
+    ).get_json()['field'] == 'devices'
+    body = {'devices': [], 'dry_run': True}
+    r = post(client, f'/api/history/{snap}/rollback', body)
+    assert r.status_code == 200
+    assert mod.poller.run_once() == {}
+    assert mod.fake.writes == [
+        ('r1', '/caps-man/access-list/set *1 disabled=yes'),
+    ]
+    socket = mod.socketio.test_client(mod.app, headers=AUTH)
+    assert [m['args'][0] for m in socket.get_received()] == [[], []]
+
+
+def test_a_restart_with_no_devices(empty, mod, tmp_path, monkeypatch):
+    again = load_backend(tmp_path, monkeypatch, config_text=None)
+    client = again.app.test_client()
+    assert again.devices == []
+    assert client.get('/api/acl', headers=AUTH).get_json() == []
+    assert names(client) == []
+
+
+@pytest.mark.parametrize('flag', [None, '1'])
+def test_edits_survive_a_restart_with_an_unchanged_config(
+    client, mod, tmp_path, monkeypatch, flag,
+):
+    delete(client, 'r1')
+    post(client, '/api/devices', ADD)
+    if flag:
+        monkeypatch.setenv('PATYK_REIMPORT_CONFIG', flag)
+    again = load_backend(tmp_path, monkeypatch, config_text=None)
+    assert [d.name for d in again.devices] == ['r2', 'r3']
+
+
+def test_a_changed_config_with_the_flag_replaces_edits(
+    client, mod, tmp_path, monkeypatch,
+):
+    post(client, '/api/devices', ADD)
+    monkeypatch.setenv('PATYK_REIMPORT_CONFIG', '1')
+    again = load_backend(
+        tmp_path, monkeypatch,
+        config_text=CONFIG.replace('192.0.2.2', '192.0.2.22'),
+    )
+    assert [d.name for d in again.devices] == ['r1', 'r2']

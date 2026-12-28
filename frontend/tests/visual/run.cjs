@@ -1041,6 +1041,84 @@ const PROBES = {
       await axeCheck(p, `${scheme} /history @${width} rollback dialog open`);
       await ctx.close();
     }
+    for (const width of [1280, 375, 320]) {
+      // the device form: each test result, a field error, a failed save, the removal dialog and the messages
+      const ctx = await newCtx({ viewport: { width, height: 900 } });
+      const p = await ctx.newPage();
+      let reply; // {status, json} or a promise of it: what the next device POST gets
+      await p.route('**/api/**', async r => r.fulfill(r.request().method() === 'POST' && r.request().url().includes('/api/devices') ? await reply : fixture(r.request().url())));
+      await p.route('**/socket.io/**', r => r.abort());
+      await p.goto(url.replace('/ACL', '/configuration'));
+      await p.waitForSelector('.add-device');
+      const look = async (name, fullPage = true) => {
+        const tag = `${scheme} /configuration ${name} @${width}`;
+        await p.waitForTimeout(200);
+        await axeCheck(p, tag);
+        const o = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth }));
+        check(o.sw <= o.vw, `${tag}: no horizontal scroll (${o.sw} <= ${o.vw})`);
+        const c = await p.evaluate(sweepPage);
+        check(c.fails.length === 0, `${tag}: ${c.texts} texts and ${c.uis} borders keep their contrast ${c.fails.slice(0, 3).join(' | ')}`);
+        if (width <= 375) {
+          const ph = await p.evaluate(phoneChecks);
+          check(ph.targets.length === 0 && ph.fonts.length === 0, `${tag}: ${ph.n} targets >= 44x44, text >= 12px ${[...ph.targets, ...ph.fonts].slice(0, 4).join(' | ')}`);
+        }
+        await p.screenshot({ path: path.join(OUT, `${scheme}-device-${name}-${width}.png`), fullPage });
+      };
+      const focused = sel => p.evaluate(s => document.activeElement === document.querySelector(s), sel);
+      await p.click('.add-device');
+      check(await focused('#device-name'), `${scheme} /configuration @${width}: opening the form focuses the name`);
+      await look('form-add');
+      let answer;
+      reply = new Promise(done => { answer = done; });
+      await p.click('.test');
+      await p.waitForSelector('text=Testing…');
+      await look('testing');
+      answer({ json: { success: true, result: 'ok', rules: 12 } });
+      await p.waitForSelector('text=Connection works: 12 rules read.');
+      check(await focused('.test'), `${scheme} /configuration @${width}: the focus returns to Test after its result`);
+      await look('test-ok');
+      for (const result of ['unreachable', 'auth_failed', 'host_key_rejected', 'read_failed', 'error']) {
+        reply = { json: { success: false, result } };
+        await p.click('.test');
+        await p.waitForSelector('.test-error');
+        await look(`test-${result}`);
+      }
+      reply = { status: 400, json: { success: false, error: 'address must be an IPv4 or IPv6 address or a host name', field: 'address' } };
+      await p.click('.save');
+      await p.waitForSelector('#error-address');
+      const tied = await p.evaluate(() => { const i = document.querySelector('#device-address'), e = document.querySelector('#error-address'); return { focused: document.activeElement === i, ids: i.getAttribute('aria-describedby'), invalid: i.getAttribute('aria-invalid'), below: e.getBoundingClientRect().top >= i.getBoundingClientRect().bottom - 1 }; });
+      check(tied.focused && tied.invalid === 'true' && (tied.ids || '').includes('error-address') && tied.below, `${scheme} /configuration @${width}: a field error is under its field, tied to it and focused (${JSON.stringify(tied)})`);
+      await look('field-error');
+      reply = { status: 502, json: { success: false, error: 'host_key_rejected' } };
+      await p.click('.save');
+      await p.waitForSelector('.form-error');
+      check(await focused('.form-error'), `${scheme} /configuration @${width}: a failed save focuses its message`);
+      await look('save-failed');
+      await p.click('.cancel-form');
+      await p.click('[aria-label="Edit ax3"]');
+      await look('form-edit');
+      reply = { json: { success: true, device: { name: 'ax3' }, loaded: false, in_history: true } };
+      await p.click('.save');
+      await p.waitForSelector('.done');
+      check(await focused('.done'), `${scheme} /configuration @${width}: a save focuses the success message`);
+      await look('saved');
+      await p.click('[aria-label="Remove ccr"]');
+      await p.waitForSelector('.plan-dialog');
+      const inside = () => p.evaluate(() => !!document.activeElement.closest('.plan-dialog'));
+      let kept = await inside();
+      for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); kept = kept && await inside(); }
+      check(kept, `${scheme} /configuration @${width}: the removal dialog takes the focus and Tab stays inside`);
+      await look('remove-dialog', false);
+      await p.keyboard.press('Escape');
+      check(await focused('[aria-label="Remove ccr"]'), `${scheme} /configuration @${width}: Escape closes the dialog and focuses Remove again`);
+      reply = { json: { success: true } };
+      await p.click('[aria-label="Remove ccr"]');
+      await p.click('.plan-dialog .confirm');
+      await p.waitForSelector('text=ccr removed.');
+      check(await focused('.done'), `${scheme} /configuration @${width}: a removal focuses the success message`);
+      await look('removed');
+      await ctx.close();
+    }
     for (const reduce of [false, true]) {
       // prefers-reduced-motion: no transition or animation runs longer than 0.01ms; the same probe sees Bootstrap's 150ms transitions without the preference
       const ctx = await newCtx({ viewport: { width: 1280, height: 900 }, reducedMotion: reduce ? 'reduce' : 'no-preference' });

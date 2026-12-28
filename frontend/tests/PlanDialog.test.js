@@ -25,6 +25,12 @@ const PREVIEW = {
 const mountDialog = (preview = PREVIEW) => mount(PlanDialog, { props: { preview, title: 'Do it' } })
 
 describe('PlanDialog', () => {
+  it('names its confirm button', () => {
+    expect(mountDialog().find('.confirm').text()).toBe('Confirm')
+    const w = mount(PlanDialog, { props: { preview: PREVIEW, title: 'Do it', confirmLabel: 'Remove device' } })
+    expect(w.find('.confirm').text()).toBe('Remove device')
+  })
+
   it('shows the title, each device with its commands, no changes, or its error', () => {
     const w = mountDialog()
     expect(w.find('.plan-title').text()).toBe('Do it')

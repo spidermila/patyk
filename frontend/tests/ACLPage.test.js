@@ -481,7 +481,7 @@ describe('ACLPage', () => {
       await w.find(button).trigger('click')
       await flushPromises()
       expect(axios.post.mock.calls).toEqual([[url, { dry_run: true }]])
-      expect(w.findComponent(PlanDialog).props()).toEqual({ preview: PREVIEW, title, notice: '', busy: false, rules: MASTER.rules })
+      expect(w.findComponent(PlanDialog).props()).toEqual({ confirmLabel: 'Confirm', preview: PREVIEW, title, notice: '', busy: false, rules: MASTER.rules })
     })
 
     it('hides the buttons until the master is initialised', async () => {

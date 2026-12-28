@@ -47,7 +47,7 @@
         </details>
       </div>
       <div class="d-flex gap-2 mt-2">
-        <button class="btn btn-primary confirm" :disabled="busy || blocked" @click="$emit('confirm', accepted)">Confirm</button>
+        <button class="btn btn-primary confirm" :disabled="busy || blocked" @click="$emit('confirm', accepted)">{{ confirmLabel }}</button>
         <button class="btn btn-secondary cancel" @click="$emit('cancel')">Cancel</button>
       </div>
     </div>
@@ -67,6 +67,7 @@ export default {
     notice: { type: String, default: '' },
     busy: { type: Boolean, default: false },
     rules: { type: Array, default: () => [] },
+    confirmLabel: { type: String, default: 'Confirm' },
   },
   emits: ['confirm', 'cancel'],
   data() {

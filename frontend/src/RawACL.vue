@@ -53,6 +53,7 @@
 import axios from 'axios';
 import io from 'socket.io-client';
 import MacCheck from '@/MacCheck.vue';
+import { noteDevices } from '@/networks';
 
 export default {
   components: { MacCheck },
@@ -78,6 +79,9 @@ export default {
     this.socket = io();
     this.socket.on('connect', () => {
       console.log('Connected to WebSocket server');
+    });
+    this.socket.on('master_update', (data) => {
+      noteDevices(data.devices);
     });
     this.socket.on('acl_update', (data) => {
       this.setRules(data);

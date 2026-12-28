@@ -313,6 +313,7 @@ function phoneChecks() {
     const head = table.querySelector('thead').getBoundingClientRect(), problems = [];
     if (head.width > 1 || head.height > 1) problems.push(`header row still visible (${head.width}x${head.height})`);
     const rows = [...table.querySelectorAll('tbody > tr')];
+    if (!rows.length) continue; // an empty list has no card to judge
     const inDialog = !!table.closest('.plan-dialog');
     // a later column will mix an element and text in one cell: try it on the first row (text after the element is what a grid layout loses)
     const mixed = document.createElement('td');
@@ -1117,6 +1118,49 @@ const PROBES = {
       await p.waitForSelector('text=ccr removed.');
       check(await focused('.done'), `${scheme} /configuration @${width}: a removal focuses the success message`);
       await look('removed');
+      await ctx.close();
+    }
+    for (const width of [1280, 375]) {
+      // no router: every page loads, says so and links to Configuration
+      const none = url => {
+        const u = url.split('?')[0].replace(/^https?:\/\/[^/]+/, '');
+        if (u === '/api/configuration') return { json: { ...CONFIG, devices: [] } };
+        if (u === '/api/candidates' || u === '/api/acl') return { json: [] };
+        if (u === '/api/master') return { json: { ...MASTER, devices: [], status: Object.fromEntries(MASTER.rules.map(x => [x.id, {}])), extra: {}, order_drift: {}, errors: {} } };
+        if (u === '/api/master/inconsistencies') return { json: { findings: [], safe: 0 } };
+        if (u === '/api/networks') return { json: { ...NETWORKS, devices: [], proposals: [], pending: 0, links: [], networks: NETWORKS.networks.map(n => ({ ...n, members: [], missing_on: [] })) } };
+        if (u === '/api/master/import/preview') return { status: 409, json: { success: false, error: 'no_devices' } };
+        if (u.startsWith('/api/acl/rule/')) return { status: 404, json: { success: false, error: 'rule not found' } };
+        return fixture(url);
+      };
+      const ctx = await newCtx({ viewport: { width, height: 900 } });
+      for (const route of PAGES) {
+        const tag = `${scheme} no devices ${route} @${width}`;
+        const p = await ctx.newPage();
+        const errors = [];
+        p.on('pageerror', e => errors.push(String(e)));
+        await p.route('**/api/**', r => r.fulfill(none(r.request().url())));
+        await p.route('**/socket.io/**', r => r.abort());
+        await p.goto(url.replace('/ACL', route));
+        await p.waitForSelector('main#main h1');
+        if (route === '/configuration') await p.waitForSelector('.no-devices');
+        else await p.waitForSelector('.no-routers a[href="/configuration"]');
+        if (route === '/acl/import') await p.waitForSelector('text=Patyk is not managing any router; check');
+        await p.waitForTimeout(200);
+        const state = await p.evaluate(() => ({ banner: !!document.querySelector('.no-routers'), live: !!document.querySelector('.no-routers')?.closest('[role=status]'), sw: document.documentElement.scrollWidth, vw: innerWidth }));
+        check(route === '/configuration' ? !state.banner : state.banner && state.live, `${tag}: the banner is in a live region on every page but Configuration (${state.banner})`);
+        check(!errors.length && state.sw <= state.vw, `${tag}: no page error, no horizontal scroll (${state.sw} <= ${state.vw}) ${errors.join(' | ')}`);
+        if (route === '/ACL') check(await p.evaluate(() => [...document.querySelectorAll('.reorder, .sync')].every(b => b.disabled)), `${tag}: the plan buttons are disabled`);
+        await axeCheck(p, tag);
+        const c = await p.evaluate(sweepPage);
+        check(c.fails.length === 0, `${tag}: ${c.texts} texts and ${c.uis} borders keep their contrast ${c.fails.slice(0, 3).join(' | ')}`);
+        if (width === 375) {
+          const ph = await p.evaluate(phoneChecks);
+          check(ph.targets.length === 0 && ph.fonts.length === 0, `${tag}: ${ph.n} targets >= 44x44, text >= 12px ${[...ph.targets, ...ph.fonts].slice(0, 4).join(' | ')}`);
+        }
+        await p.screenshot({ path: path.join(OUT, `${scheme}-none${route.replace(/[^\w]+/g, '-')}-${width}.png`), fullPage: true });
+        await p.close();
+      }
       await ctx.close();
     }
     for (const reduce of [false, true]) {

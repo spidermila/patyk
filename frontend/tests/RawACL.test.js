@@ -3,6 +3,7 @@ import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import axios from 'axios'
 import io from 'socket.io-client'
 import RawACL from '@/RawACL.vue'
+import { routers } from '@/networks'
 import MacCheck from '@/MacCheck.vue'
 
 const RULE = (n, extra = {}) => ({
@@ -192,5 +193,15 @@ describe('RawACL', () => {
       await flushPromises()
       expect(matched(w)).toEqual([false, true])
     })
+  })
+})
+
+describe('RawACL and the router list', () => {
+  it('notes from master_update that there is no router', async () => {
+    await mountPage()
+    socketOf().handlers.master_update({ devices: [] })
+    expect(routers.none).toBe(true)
+    socketOf().handlers.master_update({ devices: ['router-1'] })
+    expect(routers.none).toBe(false)
   })
 })

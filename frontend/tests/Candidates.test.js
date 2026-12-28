@@ -4,7 +4,7 @@ import axios from 'axios'
 import io from 'socket.io-client'
 import Candidates from '@/Candidates.vue'
 import RuleDetails from '@/RuleDetails.vue'
-import { names } from '@/networks'
+import { names, routers } from '@/networks'
 
 const CAND = (mac, extra = {}) => ({
   mac, interface: 'w1', detail: 'd', timestamp: 't', comment: '', ...extra,
@@ -281,5 +281,37 @@ describe('Candidates', () => {
     const socket = socketOf()
     w.unmount()
     expect(socket.disconnect).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Candidates without routers', () => {
+  const TEXT = 'Patyk is not managing any router; check the Configuration page.'
+
+  it('reads the no_devices refusal out and drops it when a router is back', async () => {
+    const w = await mountPage([CAND('A', { comment: 'x' })])
+    await w.find('input').setValue('phone')
+    axios.post.mockRejectedValueOnce(httpError({ error: 'no_devices' }))
+    await w.find('.btn-success').trigger('click')
+    await flushPromises()
+    expect(w.find('[role=alert]').text()).toBe(TEXT)
+    socketOf().handlers.master_update({ initialised: true, devices: [] })
+    await flushPromises()
+    expect(routers.none).toBe(true)
+    expect(w.find('[role=alert]').exists()).toBe(true)
+    socketOf().handlers.master_update({ initialised: true, devices: ['router-1'] })
+    await flushPromises()
+    expect(routers.none).toBe(false)
+    expect(w.find('[role=alert]').exists()).toBe(false)
+  })
+
+  it('keeps another error when a router appears', async () => {
+    const w = await mountPage([CAND('A')])
+    await w.find('input').setValue('phone')
+    axios.post.mockRejectedValueOnce(httpError({ error: 'router error' }))
+    await w.find('.btn-success').trigger('click')
+    await flushPromises()
+    socketOf().handlers.master_update({ initialised: true, devices: ['router-1'] })
+    await flushPromises()
+    expect(w.find('[role=alert]').text()).toBe('router error')
   })
 })

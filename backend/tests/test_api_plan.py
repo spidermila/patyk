@@ -772,7 +772,10 @@ def test_a_failing_op_stops_that_router_only(drifted, name, j, verb):
     assert len(fake.acl[name]) == {1: 3, 3: 2, 5: 3}[j]
     assert cached_ids(client, name) == router_ids(fake, name)
     assert f'{name} - ' in read_log()
-    assert f'failed: op {j} of 5 failed: failure: boom' in read_log()
+    assert (
+        f'failed: no confirmation of op {j} of 5; ops {j}-5 may have been '
+        'applied; router output: failure: boom'
+    ) in read_log()
 
 
 @pytest.mark.parametrize('reread', [True, False])

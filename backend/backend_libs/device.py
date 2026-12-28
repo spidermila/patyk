@@ -1,4 +1,3 @@
-import itertools
 import json
 import pathlib
 from collections.abc import Callable
@@ -460,19 +459,20 @@ class Device:
         # success. A move to a missing destination is silent and passes here.
         if clean and out == want:
             return
-        good = sum(
-            1 for _ in itertools.takewhile(
-                lambda p: p[0] == p[1], zip(out, want),
-            )
+        # a marker is counted wherever it stands, so other output around it
+        # does not move the blame to an earlier op
+        sent = done + len(part)
+        k = done + len(set(out) & set(want)) + 1
+        what = (
+            f'no confirmation of op {k} of {total}; '
+            f'ops {k}-{sent} may have been applied'
+            if k <= sent else
+            f'ops 1-{sent} of {total} confirmed, but the exec failed'
         )
-        k = min(done + good + 1, total)
         other = ' '.join(line for line in out if line not in want)
         if other:
-            raise RouterError(f'op {k} of {total} failed: {excerpt(other)}')
-        raise RouterError(
-            f'no confirmation of op {k} of {total}; it and later ops may '
-            'have been applied',
-        )
+            what += f'; router output: {excerpt(other)}'
+        raise RouterError(what)
 
     def command(self, op: dict) -> str:
         """The RouterOS command for one op. Ids, mac, interface and action

@@ -903,33 +903,34 @@ def test_markers_with_blank_lines_and_spaces_are_success(tmp_path):
     Scripted(tmp_path, ['\n ok 1 \n\nok 2\n']).execute([REMOVE, MOVE])
 
 
-UNCONFIRMED = 'it and later ops may have been applied'
+def unconfirmed(k, output=''):
+    text = f'no confirmation of op {k} of 3; ops {k}-3 may have been applied'
+    return text + (f'; router output: {output}' if output else '')
+
+
+CONFIRMED = 'ops 1-3 of 3 confirmed, but the exec failed'
 
 
 @pytest.mark.parametrize(
     'result, message', [
-        ('', f'no confirmation of op 1 of 3; {UNCONFIRMED}'),
-        ('ok 1', f'no confirmation of op 2 of 3; {UNCONFIRMED}'),
-        ('ok 1\nok 2', f'no confirmation of op 3 of 3; {UNCONFIRMED}'),
-        ('ok 1\nok 2\nok', 'op 3 of 3 failed: ok'),
-        ('ok 1\nno such item (4)', 'op 2 of 3 failed: no such item (4)'),
-        ('ok 1\nok 2\nok 3\nodd', 'op 3 of 3 failed: odd'),
-        ('odd\nok 1\nok 2\nok 3', 'op 1 of 3 failed: odd'),
+        ('', unconfirmed(1)),
+        ('ok 1', unconfirmed(2)),
+        ('ok 1\nok 2', unconfirmed(3)),
+        ('ok 1\nok 2\nok', unconfirmed(3, 'ok')),
+        ('ok 1\nno such item (4)', unconfirmed(2, 'no such item (4)')),
+        ('note\nok 1\nok 2\nboom', unconfirmed(3, 'note boom')),
+        ('ok 1\nok 1', unconfirmed(2)),
+        ('ok 1\nok 2\nok 3\nodd', f'{CONFIRMED}; router output: odd'),
+        ('odd\nok 1\nok 2\nok 3', f'{CONFIRMED}; router output: odd'),
         (
             'max line length 65535 exceeded!',
-            'op 1 of 3 failed: max line length 65535 exceeded!',
+            unconfirmed(1, 'max line length 65535 exceeded!'),
         ),
-        (
-            RouterError('x', ['ok 1', 'ok 2', 'ok 3']),
-            f'no confirmation of op 3 of 3; {UNCONFIRMED}',
-        ),
-        (
-            RouterError('x', ['ok 1', 'boom']),
-            'op 2 of 3 failed: boom',
-        ),
+        (RouterError('x', ['ok 1', 'ok 2', 'ok 3']), CONFIRMED),
+        (RouterError('x', ['ok 1', 'boom']), unconfirmed(2, 'boom')),
         (
             RouterError('x', ['z' * 5000]),
-            f"op 1 of 3 failed: {'z' * 500}... (5000 chars)",
+            unconfirmed(1, f"{'z' * 500}... (5000 chars)"),
         ),
         (
             RouterUnreachable('down'),
@@ -1039,7 +1040,9 @@ def test_a_failure_in_a_later_part_stops_the_rest(tmp_path, capsman):
     fake, d, sent = on_fake(tmp_path, capsman)
     ops = [add_op(BIG) for _ in range(60)]
     ops[29] = {'op': 'remove', 'id': '*FFFF'}
-    with pytest.raises(RouterError, match=r'^op 30 of 60 failed: no such'):
+    with pytest.raises(
+        RouterError, match=r'^no confirmation of op 30 of 60; .*: no such',
+    ):
         d.execute(ops)
     assert len(sent) == 2
     assert len(fake.acl['r1']) == 30
@@ -1051,3 +1054,26 @@ def test_a_lost_later_part_names_its_ops(tmp_path, monkeypatch):
     with pytest.raises(RouterUnreachable, match=r'^ops 2-2 of 3 not sent'):
         d.execute([REMOVE, MOVE, REMOVE])
     assert len(d.cmds) == 2
+
+
+@pytest.mark.parametrize(
+    'first, message', [
+        (
+            RouterError('x', ['ok 1']),
+            'ops 1-1 of 3 confirmed, but the exec failed',
+        ),
+        (
+            '',
+            'no confirmation of op 1 of 3; ops 1-1 may have been applied',
+        ),
+    ],
+)
+def test_a_failed_part_never_names_unsent_ops(
+    tmp_path, monkeypatch, first, message,
+):
+    monkeypatch.setattr(device_module, 'MAX_SCRIPT', 1)
+    d = Scripted(tmp_path, [first])
+    with pytest.raises(RouterError) as e:
+        d.execute([REMOVE, MOVE, REMOVE])
+    assert str(e.value) == message
+    assert len(d.cmds) == 1

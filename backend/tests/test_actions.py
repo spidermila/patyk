@@ -326,8 +326,9 @@ def test_update_command_sends_only_given_fields(tmp_path):
 
 
 def test_non_empty_output_is_an_error(tmp_path):
-    d = FakeDevice(tmp_path, True, ['no such item (4)'])
-    with pytest.raises(RouterError, match=r'op 1 of 1 failed: no such item'):
+    d = FakeDevice(tmp_path, True)
+    d.run = lambda cmd: ['no such item (4)']
+    with pytest.raises(RouterError, match=r'op 1 of 1; .*: no such item'):
         d.set_disabled('*5', True)
 
 

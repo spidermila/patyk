@@ -280,6 +280,235 @@ describe('NetworksPage routers', () => {
   })
 })
 
+describe('NetworksPage empty interface list', () => {
+  const EMPTY_MEMBER = (over = {}) => member('ccr', 'guests', { vlan_ids: [], ssids: [], interfaces: [], ...over })
+  const withMembers = (members, unlisted = BODY.devices[0].unlisted) => ({
+    ...BODY,
+    networks: [{ ...BODY.networks[0], members }, BODY.networks[1]],
+    devices: [{ ...BODY.devices[0], unlisted }, BODY.devices[1]],
+  })
+
+  it('names the router, the list and the unlisted VLANs of that router', async () => {
+    const w = await mountPage(withMembers([EMPTY_MEMBER()]))
+    expect(w.findAll('.empty-list').map(p => p.text())).toEqual([
+      'Patyk found no VLAN, SSID or AP interface for the interface list guests on ccr, so rules on it may match nothing there (VLANs without an interface list: 300 (cam), 301). Check that interface-list is set on the datapath.',
+    ])
+    expect(w.find('.member-state').text()).toBe('no VLAN or SSID: no datapath assigns this list')
+  })
+
+  it('leaves out the VLAN part when the router has none and shows the line for a network without rules', async () => {
+    const body = withMembers([EMPTY_MEMBER()], [])
+    body.networks[0].rules = 0
+    const w = await mountPage(body)
+    expect(w.find('.empty-list').text()).toBe('Patyk found no VLAN, SSID or AP interface for the interface list guests on ccr, so rules on it may match nothing there. Check that interface-list is set on the datapath.')
+  })
+
+  it('has no line for a list with a VLAN, an SSID or an interface, nor for a stale or unknown member', async () => {
+    const w = await mountPage(withMembers([
+      EMPTY_MEMBER({ vlan_ids: [141] }),
+      EMPTY_MEMBER({ list: 'b', ssids: ['x'] }),
+      EMPTY_MEMBER({ list: 'c', interfaces: ['w1'] }),
+      EMPTY_MEMBER({ list: 'd', state: 'stale' }),
+      EMPTY_MEMBER({ list: 'e', state: 'unknown' }),
+      EMPTY_MEMBER({ list: 'f', state: 'gone' }),
+    ]))
+    expect(w.find('.empty-list').exists()).toBe(false)
+  })
+})
+
+describe('NetworksPage refresh', () => {
+  const FAILED = { ...BODY, devices: [{ ...BODY.devices[0], read_failed: true }, BODY.devices[1]] }
+
+  // a GET that answers per URL; `refreshing` resolves the refresh call
+  function route(networks, refreshed = () => Promise.resolve({ data: [] })) {
+    axios.get.mockImplementation(url => (url === '/api/candidates/refresh' ? refreshed() : Promise.resolve({ data: networks() })))
+  }
+
+  it('rereads the routers, then the page; the button is disabled and labelled meanwhile', async () => {
+    const w = await mountPage()
+    let done
+    route(() => BODY, () => new Promise(resolve => { done = resolve }))
+    axios.get.mockClear()
+    await w.find('.refresh').trigger('click')
+    expect(axios.get.mock.calls.map(c => c[0])).toEqual(['/api/candidates/refresh'])
+    expect(w.find('.refresh').text()).toBe('Refreshing…')
+    expect(w.find('.refresh').attributes('disabled')).toBeDefined()
+    expect(w.find('.create').attributes('disabled')).toBeDefined()
+    done({ data: [] })
+    await flushPromises()
+    expect(axios.get.mock.calls.map(c => c[0])).toEqual(['/api/candidates/refresh', '/api/networks'])
+    expect(w.find('.refresh').text()).toBe('Refresh')
+    expect(w.find('.refresh').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows an HTTP error and is usable again', async () => {
+    const w = await mountPage()
+    route(() => BODY, () => Promise.reject({ response: { data: { error: 'boom' } }, message: 'bad' }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('boom')
+    expect(w.find('.refresh').text()).toBe('Refresh')
+    expect(w.find('.refresh').attributes('disabled')).toBeUndefined()
+  })
+
+  it('names a router whose read failed until a good refresh, and clears an old error', async () => {
+    const w = await mountPage(FAILED)
+    expect(w.findAll('.read-failed').map(p => p.text())).toEqual(['Reading ccr failed at the last refresh; its data may be old.'])
+    expect(w.find('[role=status] .read-failed').exists()).toBe(true)
+    expect(w.find('.routers .read-failed').exists()).toBe(false)
+    route(() => BODY, () => Promise.reject({ message: 'bad' }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').exists()).toBe(true)
+    route(() => BODY)
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').exists()).toBe(false)
+    expect(w.find('.read-failed').exists()).toBe(false)
+  })
+
+  it('is there to recover from a failed first load', async () => {
+    const w = await mountPage(Object.assign(new Error('down'), { response: { data: { error: 'boom' } } }))
+    route(() => BODY)
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').exists()).toBe(false)
+    expect(w.findAll('.network')).toHaveLength(2)
+  })
+
+  it('keeps the choices, new names and unsaved renames', async () => {
+    const w = await mountPage(PROPOSED)
+    await w.findAll('.choice')[0].setValue('new')
+    await w.find('.new-name').setValue('Mine')
+    await w.findAll('.choice')[1].setValue('ignore')
+    await w.find('.network-name').setValue('Typed')
+    route(() => PROPOSED)
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.findAll('.choice').map(s => s.element.value)).toEqual(['new', 'ignore', ''])
+    expect(w.find('.new-name').element.value).toBe('Mine')
+    expect(w.find('.network-name').element.value).toBe('Typed')
+    expect(w.findAll('.network-name')[1].element.value).toBe('IoT')
+  })
+
+  it('takes the new name of a network the user did not touch and shows a saved rename', async () => {
+    const w = await mountPage()
+    route(() => ({ ...BODY, networks: [{ ...BODY.networks[0], name: 'Visitors' }, BODY.networks[1]] }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.network-name').element.value).toBe('Visitors')
+    await w.find('.network-name').setValue('Saved')
+    post()
+    route(() => ({ ...BODY, networks: [{ ...BODY.networks[0], name: 'Saved' }, BODY.networks[1]] }))
+    await w.find('.rename').trigger('click')
+    await flushPromises()
+    expect(w.find('.network-name').element.value).toBe('Saved')
+    expect(w.find('.rename').attributes('disabled')).toBeDefined()
+  })
+  it('follows a proposal that changed for a row the user did not touch', async () => {
+    const first = { ...BODY, proposals: [proposal('ccr', 'guests', 'new', { new: 'guests' }, { vlan_ids: [], ssids: [] })], pending: 1 }
+    const w = await mountPage(first)
+    expect(w.find('.choice').element.value).toBe('new')
+    route(() => ({ ...BODY, proposals: [proposal('ccr', 'guests', 'same_vlan', 1)], pending: 1 }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.choice').element.value).toBe('id:1')
+    expect(w.find('.new-name').exists()).toBe(false)
+    post()
+    await w.find('.confirm-all').trigger('click')
+    expect(lastPost()).toEqual(['/api/networks/confirm', { items: [{ device: 'ccr', list: 'guests', network: 1 }] }])
+  })
+
+  it('drops a chosen network that no longer exists, keeps a changed choice of one that does', async () => {
+    const two = { ...PROPOSED, proposals: [PROPOSED.proposals[0], PROPOSED.proposals[1]], pending: 2 }
+    const w = await mountPage(two)
+    await w.findAll('.choice')[0].setValue('id:2')
+    await w.findAll('.choice')[1].setValue('id:1')
+    route(() => ({ ...two, networks: [BODY.networks[0]] }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.findAll('.choice').map(s => s.element.value)).toEqual(['new', 'id:1'])
+  })
+
+  // every combination of what the user changed in a row and what the refresh does to its proposal
+  const NEW_A = () => proposal('ccr', 'guests', 'new', { new: 'a' }, { vlan_ids: [], ssids: [] })
+  const NEW_B = () => proposal('ccr', 'guests', 'new', { new: 'b' }, { vlan_ids: [], ssids: [] })
+  const SAME_1 = () => proposal('ccr', 'guests', 'same_vlan', 1)
+  const SAME_2 = () => proposal('ccr', 'guests', 'same_vlan', 2)
+  const choose = v => async w => { await w.find('.choice').setValue(v) }
+  const typeName = v => async w => { await w.find('.new-name').setValue(v) }
+  const nothing = async () => {}
+  it.each([
+    ['untouched, proposal unchanged', NEW_A, nothing, NEW_A, 2, ['new', 'a']],
+    ['untouched, proposal changes to another new name', NEW_A, nothing, NEW_B, 2, ['new', 'b']],
+    ['untouched, proposal changes to a network', NEW_A, nothing, SAME_1, 2, ['id:1', '']],
+    ['untouched, proposal changes from a network to a new name', SAME_1, nothing, NEW_A, 2, ['new', 'a']],
+    ['choice changed, proposal changes', NEW_A, choose('id:2'), SAME_1, 2, ['id:2', 'a']],
+    ['choice changed to ignore, proposal unchanged', NEW_A, choose('ignore'), NEW_A, 2, ['ignore', 'a']],
+    ['chosen network deleted', NEW_A, choose('id:2'), NEW_A, 1, ['new', 'a']],
+    ['chosen network deleted, proposal changes', NEW_A, choose('id:2'), SAME_1, 1, ['id:1', '']],
+    ['name typed, proposal unchanged', NEW_A, typeName('Mine'), NEW_A, 2, ['new', 'Mine']],
+    ['name typed, proposal changes to another new name', NEW_A, typeName('Mine'), NEW_B, 2, ['new', 'Mine']],
+    ['name typed, proposal changes to a network', NEW_A, typeName('Mine'), SAME_1, 2, ['new', 'Mine']],
+    ['new chosen and named on a row proposed a network, proposal changes', SAME_1, async w => { await choose('new')(w); await typeName('Mine')(w) }, SAME_2, 2, ['new', 'Mine']],
+    ['proposed network was deleted, untouched', SAME_2, nothing, NEW_A, 1, ['new', 'a']],
+  ])('preselect: %s', async (_, first, act, second, networkCount, [wantChoice, wantName]) => {
+    const page = (p, count) => ({ ...BODY, networks: BODY.networks.slice(0, count), proposals: [p()], pending: 1 })
+    const w = await mountPage(page(first, 2))
+    await act(w)
+    route(() => page(second, networkCount))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.choice').element.value).toBe(wantChoice)
+    if (wantChoice === 'new') expect(w.find('.new-name').element.value).toBe(wantName)
+    else expect(w.find('.new-name').exists()).toBe(false)
+  })
+
+  it('hides the read-failed lines while refreshing, so a repeated failure is announced again', async () => {
+    const failed = { ...BODY, devices: [{ ...BODY.devices[0], read_failed: true }, { ...BODY.devices[1], read_failed: true }] }
+    const w = await mountPage(failed)
+    expect(w.findAll('.read-failed').map(p => p.text())).toEqual([
+      'Reading ccr failed at the last refresh; its data may be old.',
+      'Reading ax3 failed at the last refresh.',
+    ])
+    let done
+    route(() => failed, () => new Promise(resolve => { done = resolve }))
+    await w.find('.refresh').trigger('click')
+    expect(w.find('.read-failed').exists()).toBe(false)
+    done({ data: [] })
+    await flushPromises()
+    expect(w.findAll('.read-failed')).toHaveLength(2)
+  })
+
+  it('announces an error', async () => {
+    const w = await mountPage(Object.assign(new Error('down'), { response: { data: { error: 'boom' } } }))
+    expect(w.find('.alert-danger').attributes('role')).toBe('alert')
+  })
+
+  it('shows a rename typed with spaces as saved', async () => {
+    const w = await mountPage()
+    await w.find('.network-name').setValue('  Hosté ')
+    post()
+    route(() => ({ ...BODY, networks: [{ ...BODY.networks[0], name: 'Hosté' }, BODY.networks[1]] }))
+    await w.find('.rename').trigger('click')
+    await flushPromises()
+    expect(w.find('.network-name').element.value).toBe('Hosté')
+    route(() => ({ ...BODY, networks: [{ ...BODY.networks[0], name: 'Elsewhere' }, BODY.networks[1]] }))
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.network-name').element.value).toBe('Elsewhere')
+  })
+
+  it('shows the error of a page load that fails after a good refresh, and is usable again', async () => {
+    const w = await mountPage()
+    route(() => { throw Object.assign(new Error('down'), { response: { data: { error: 'late' } } }) })
+    await w.find('.refresh').trigger('click')
+    await flushPromises()
+    expect(w.find('.alert-danger').text()).toBe('late')
+    expect(w.find('.refresh').attributes('disabled')).toBeUndefined()
+  })
+})
+
 describe('NetworksPage link and tokens', () => {
   const LINKS = { ...BODY, links: [{ rule: 'a', interface: 'guests', network: 1 }, { rule: 'b', interface: 'iot', network: 2 }] }
   const PREVIEW = { state: 's1', master_changes: ['guests -> network Guests'], verdict_changes: [], devices: [{ device: 'ccr', ops: [] }] }

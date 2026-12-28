@@ -56,6 +56,8 @@ acl: dict[str, list[dict]] = {}
 net_rows: dict[str, dict[str, list[dict]]] = {}
 leases_now: dict[str, list[dict] | None] = {}
 failed: set[str] = set()  # devices whose latest ACL fetch failed
+# devices whose last refresh_all did not read the ACL or every network table
+net_failed: set[str] = set()
 SNAPSHOT_FIELDS = ('id', 'mac', 'interface', 'action', 'comment', 'disabled')
 logs = Logs()
 candidates = Candidates()
@@ -148,7 +150,10 @@ def absorb_insights(
         if rows is not None:
             net_rows.setdefault(d.name, {})[tag] = rows
     now = datetime.now()
-    failed = sorted(t for t in ('reg', 'lease', 'log') if extra[t] is None)
+    failed = sorted(
+        t for t in ('reg', 'lease', 'log', *NET_KEYS)
+        if extra[t] is None
+    )
     if failed:
         logger.log(
             'error', d.name, 'partial: ' + ', '.join(failed), stdout=True,
@@ -226,20 +231,27 @@ def refresh_all() -> None:
             rules, entries, extra = d.refresh(since)
         except Exception as e:
             failed.add(d.name)
+            net_failed.add(d.name)
             leases_now[d.name] = None
             logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
             continue
+        unread = any(extra[t] is None for t in NET_KEYS)
         try:
             if rules is None:
                 raise RouterError('the ACL section failed on the router')
             validate_rules(rules)
         except Exception as e:
             failed.add(d.name)
+            unread = True
             logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
         else:
             acl[d.name] = rules
             failed.discard(d.name)
             clean_rule_use(d.name, rules, now)
+        if unread:
+            net_failed.add(d.name)
+        else:
+            net_failed.discard(d.name)
         absorb_insights(d, extra, asked)
         if entries is None:
             logger.log(
@@ -1763,7 +1775,7 @@ def device_view(
 ) -> dict:
     """A router's lists, each with its network id and `mapped`: True,
     False or `ignored`; `state` `unknown`, `new` (no member row yet) or
-    `ok`."""
+    `ok`; `read_failed` when the last refresh did not read all of it."""
     mine = {m['list']: m for m in members if m['device'] == name}
     return {
         'name': name,
@@ -1780,6 +1792,7 @@ def device_view(
             } for i in (found or {'lists': []})['lists']
         ],
         'unlisted': (found or {'unlisted': []})['unlisted'],
+        'read_failed': name in net_failed,
     }
 
 

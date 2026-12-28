@@ -5,7 +5,7 @@ import axios from 'axios'
 import MenuPage from '@/MenuPage.vue'
 import MacCheck from '@/MacCheck.vue'
 import App from '@/App.vue'
-import { names } from '@/networks'
+import { names, routers } from '@/networks'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { trim, readSources, VENDOR, OUTPUT } from '../scripts/trim-bootstrap.mjs'
@@ -78,6 +78,23 @@ describe('App shell', () => {
     await mountApp()
     await flushPromises()
     expect(console.error).toHaveBeenCalled()
+  })
+
+  it('says Patyk manages no router, on every page but Configuration, in a live region', async () => {
+    axios.get.mockResolvedValueOnce({ data: { networks: [], devices: [] } })
+    const { w, router } = await mountApp()
+    await flushPromises()
+    const banner = w.find('main [role=status] .no-routers')
+    expect(banner.text()).toBe('Patyk is not managing any router. Set one up on the Configuration page.')
+    expect(banner.find('a').attributes('href')).toBe('/configuration')
+    await router.push('/configuration')
+    expect(w.find('.no-routers').exists()).toBe(false)
+    expect(w.find('main [role=status]').exists()).toBe(true)
+    await router.push('/history')
+    expect(w.find('.no-routers').exists()).toBe(true)
+    routers.none = false
+    await flushPromises()
+    expect(w.find('.no-routers').exists()).toBe(false)
   })
 
   it('marks only the current page', async () => {

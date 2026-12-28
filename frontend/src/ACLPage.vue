@@ -14,22 +14,22 @@
     <div v-if="master && master.initialised">
       <div class="d-grid gap-2 d-md-flex mb-2">
         <router-link to="/acl/master/new" class="btn btn-primary btn-sm add-link">Add rule</router-link>
-        <button class="btn btn-warning btn-sm reorder" :disabled="busy || !!draft" @click="openPlan(PLANS.order)">Reorder (preview)</button>
-        <button class="btn btn-warning btn-sm sync" :disabled="busy || !!draft" @click="openPlan(PLANS.sync)">Sync to routers (preview)</button>
+        <button class="btn btn-warning btn-sm reorder" :disabled="busy || !!draft || noRouters" @click="openPlan(PLANS.order)">Reorder (preview)</button>
+        <button class="btn btn-warning btn-sm sync" :disabled="busy || !!draft || noRouters" @click="openPlan(PLANS.sync)">Sync to routers (preview)</button>
         <router-link to="/acl/raw" class="btn btn-secondary btn-sm raw-link">Raw per-device view</router-link>
       </div>
       <details class="problems mb-3" open>
         <summary>
           Problems <span :class="['badge', 'problems-count', findings.length ? 'bg-warning text-dark' : 'bg-success']">{{ findings.length }}</span>
         </summary>
-        <button v-if="safeCount" class="btn btn-warning btn-sm fix-all my-2" :disabled="busy || !!draft" @click="openFixAll">Apply all safe fixes ({{ safeCount }}, preview)</button>
+        <button v-if="safeCount" class="btn btn-warning btn-sm fix-all my-2" :disabled="busy || !!draft || noRouters" @click="openFixAll">Apply all safe fixes ({{ safeCount }}, preview)</button>
         <p v-if="!findings.length" class="no-problems mt-2">No problems found.</p>
         <div v-for="group in groups" :key="group.type" class="problem-group mt-2" :data-type="group.type">
           <h5>{{ TYPE_TITLES[group.type] }} <span class="badge bg-secondary group-count">{{ group.items.length }}</span></h5>
           <ul class="list-unstyled">
             <li v-for="finding in group.items" :key="finding.id" class="finding mb-1">
               <span class="description">{{ textLabel(finding.description) }}</span>
-              <button v-for="option in finding.options" :key="option.id" :class="['btn', 'btn-sm', 'ms-2', 'option', option.id === finding.default ? 'btn-primary' : 'btn-outline-secondary']" :disabled="busy || !!draft" @click="openFix(finding, option)">{{ option.label }}</button>
+              <button v-for="option in finding.options" :key="option.id" :class="['btn', 'btn-sm', 'ms-2', 'option', option.id === finding.default ? 'btn-primary' : 'btn-outline-secondary']" :disabled="busy || !!draft || noRouters" @click="openFix(finding, option)">{{ option.label }}</button>
             </li>
           </ul>
         </div>
@@ -41,7 +41,7 @@
       </div>
       <div v-if="moved.size" class="alert alert-warning unsaved d-flex align-items-center gap-2">
         <span class="unsaved-text">Unsaved order ({{ moved.size }} rules moved)</span>
-        <button class="btn btn-warning btn-sm apply-order ms-auto" :disabled="busy" @click="applyOrder">Apply order (preview)</button>
+        <button class="btn btn-warning btn-sm apply-order ms-auto" :disabled="busy || noRouters" @click="applyOrder">Apply order (preview)</button>
         <button class="btn btn-secondary btn-sm discard-order" :disabled="busy" @click="draft = null">Discard</button>
       </div>
       <span id="grip-hint" class="visually-hidden">Arrow up or down moves the rule</span>
@@ -80,8 +80,8 @@
                 </button>
               </td>
               <td v-for="device in master.devices" :key="device">
-                <span :class="['badge', 'status', BADGES[stateOf(rule, device).state]]" :title="stateOf(rule, device).fields ? stateOf(rule, device).fields.join(', ') : ''">
-                  {{ STATE_TEXT[stateOf(rule, device).state] || stateOf(rule, device).state }}<template v-if="stateOf(rule, device).fields"> ({{ stateOf(rule, device).fields.join(', ') }})</template>
+                <span :class="['badge', 'status', { twin: stateOf(rule, device).state === 'twin' }, stateBadge(stateOf(rule, device))]" :title="stateOf(rule, device).fields ? stateOf(rule, device).fields.join(', ') : ''">
+                  {{ shortStateText(stateOf(rule, device), numbers[stateOf(rule, device).of]) }}<template v-if="stateOf(rule, device).fields"> ({{ stateOf(rule, device).fields.join(', ') }})</template>
                 </span>
                 <small v-if="stateOf(rule, device).last_used !== undefined" class="last-used d-block text-muted">{{ lastUsedText(stateOf(rule, device)) }}</small>
               </td>
@@ -141,8 +141,8 @@ import MacCheck from '@/MacCheck.vue';
 import PlanDialog from '@/PlanDialog.vue';
 import RuleDetails from '@/RuleDetails.vue';
 import { errorText, failedDevices } from '@/applyError';
-import { BADGES, STATE_TEXT, describe, lastUsedText } from '@/describeRule';
-import { ifaceLabel, textLabel } from '@/networks';
+import { describe, lastUsedText, shortStateText, stateBadge } from '@/describeRule';
+import { ifaceLabel, noteDevices, textLabel } from '@/networks';
 import { hierarchy, interfaces } from '@/hierarchy';
 
 const PLANS = {
@@ -174,8 +174,8 @@ export default {
   components: { MacCheck, PlanDialog, RuleDetails },
   data() {
     return {
-      BADGES,
-      STATE_TEXT,
+      stateBadge,
+      shortStateText,
       lastUsedText,
       GLYPHS,
       PLANS,
@@ -199,6 +199,10 @@ export default {
     };
   },
   computed: {
+    // every plan needs a router to write to
+    noRouters() {
+      return !this.master.devices.length;
+    },
     extras() {
       return Object.values(this.master.extra).flat();
     },
@@ -206,6 +210,10 @@ export default {
       if (!this.draft) return this.master.rules;
       const byId = Object.fromEntries(this.master.rules.map(r => [r.id, r]));
       return this.draft.map(id => byId[id]);
+    },
+    // the "#" each row shows, which follows an unsaved order
+    numbers() {
+      return Object.fromEntries(this.rows.map((rule, i) => [rule.id, i]));
     },
     moved() {
       if (!this.draft) return new Set();
@@ -241,6 +249,7 @@ export default {
   },
   methods: {
     setMaster(data) {
+      noteDevices(data.devices);
       this.master = data;
       const present = new Set(data.rules.map(rule => 'master|' + rule.id));
       this.matched = new Set([...this.matched].filter(key => present.has(key)));
@@ -505,6 +514,12 @@ export default {
 @media (max-width: 576px) {
   .master-table .rule-name {
     max-width: 8rem;
+  }
+  /* fits beside the sticky columns of a 375px phone */
+  .master-table .status.twin {
+    max-width: 7.5rem;
+    text-align: left;
+    white-space: normal;
   }
 }
 .master-table .grip {

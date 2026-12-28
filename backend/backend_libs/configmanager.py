@@ -6,6 +6,12 @@ from backend_libs.config import Config
 from backend_libs.device import Device
 from backend_libs.logger import Logger
 
+DEFAULT_PORT = 22  # int
+
+
+def effective_port(own: int | None, global_port: int | None) -> int:
+    return own or global_port or DEFAULT_PORT
+
 
 class ConfigManager:
     def __init__(self, filename: str | pathlib.Path) -> None:
@@ -27,75 +33,72 @@ class ConfigManager:
         cfg.log_dir = gl.get('log_dir')
         logger = Logger(cfg.log_dir)
 
-        devs = self.config_dict['devices']
-        for dev in devs:
-            # Use username from device, global or skip device
-            if 'username' in dev:
-                username = dev['username']
-            elif cfg.username:
-                username = cfg.username
-            else:
-                logger.log(
-                    'warning',
-                    'config',
-                    f"Username not specified for device {dev['name']} "
-                    'nor globally, skipping',
-                    stdout=True,
-                )
-                continue
-            # Use port from device, global or 22
-            if 'port' in dev:
-                port = dev['port']
-            elif cfg.port:
-                port = cfg.port
-            else:
-                port = 22
+        self.cfg, self.logger = cfg, logger
+        devices = [self.build(d) for d in self.config_dict['devices']]
+        return ([d for d in devices if d], logger)
 
-            if 'capsman' in dev:
-                capsman = dev['capsman']
-            else:
-                logger.log(
-                    'warning',
-                    'config',
-                    f"Capsman not specified for device {dev['name']}, "
-                    'skipping',
-                    stdout=True,
-                )
-                continue
-
-            if 'wifi' in dev:
-                wifi = dev['wifi']
-            else:
-                logger.log(
-                    'warning',
-                    'config',
-                    f"Wifi not specified for device {dev['name']}, "
-                    'skipping',
-                    stdout=True,
-                )
-                continue
-
-            if capsman and wifi:
-                logger.log(
-                    'warning',
-                    'config',
-                    f"Device {dev['name']} has both capsman and wifi set, "
-                    'using capsman',
-                    stdout=True,
-                )
-
-            # Create new device
-            new_device = Device(
-                conf=cfg,
-                name=dev['name'],
-                address=dev['address'],
-                capsman=capsman,
-                port=port,
-                username=username,
-                logger=logger,
+    def build(self, dev: dict[str, Any]) -> Device | None:
+        """One config-shaped device row, or None if Patyk skips it;
+        needs load_dict to have run."""
+        cfg, logger = self.cfg, self.logger
+        # Use username from device, global or skip device
+        if 'username' in dev:
+            username = dev['username']
+        elif cfg.username:
+            username = cfg.username
+        else:
+            logger.log(
+                'warning',
+                'config',
+                f"Username not specified for device {dev['name']} "
+                'nor globally, skipping',
+                stdout=True,
             )
-            devices.append(new_device)
-        return (devices, logger)
+            return None
+        port = effective_port(dev.get('port'), cfg.port)
+
+        if 'capsman' in dev:
+            capsman = dev['capsman']
+        else:
+            logger.log(
+                'warning',
+                'config',
+                f"Capsman not specified for device {dev['name']}, "
+                'skipping',
+                stdout=True,
+            )
+            return None
+
+        if 'wifi' in dev:
+            wifi = dev['wifi']
+        else:
+            logger.log(
+                'warning',
+                'config',
+                f"Wifi not specified for device {dev['name']}, "
+                'skipping',
+                stdout=True,
+            )
+            return None
+
+        if capsman and wifi:
+            logger.log(
+                'warning',
+                'config',
+                f"Device {dev['name']} has both capsman and wifi set, "
+                'using capsman',
+                stdout=True,
+            )
+
+        return Device(
+            conf=cfg,
+            name=dev['name'],
+            address=dev['address'],
+            capsman=capsman,
+            port=port,
+            username=username,
+            logger=logger,
+        )
 
     def _load(self) -> Any:
         """The parsed file, or None if it is unreadable, not UTF-8 or not

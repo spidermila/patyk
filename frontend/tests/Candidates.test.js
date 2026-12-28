@@ -4,6 +4,7 @@ import axios from 'axios'
 import io from 'socket.io-client'
 import Candidates from '@/Candidates.vue'
 import RuleDetails from '@/RuleDetails.vue'
+import { names, routers } from '@/networks'
 
 const CAND = (mac, extra = {}) => ({
   mac, interface: 'w1', detail: 'd', timestamp: 't', comment: '', ...extra,
@@ -179,6 +180,16 @@ describe('Candidates', () => {
       expect(await text(httpError({ error: 'bad' }))).toBe('bad')
     })
 
+    it('names the network where data.error has its token', async () => {
+      names['@1'] = 'Guests'
+      expect(await text(httpError({ error: '|@1|reject' }))).toBe('|Guests|reject')
+      delete names['@1']
+    })
+
+    it.each([['401', 'Unauthorized Access'], ['500', '<!doctype html><title>500 Internal Server Error</title>']])('uses the message for a %s body without an error key', async (_status, body) => {
+      expect(await text(httpError(body))).toBe('Request failed')
+    })
+
     it('uses only data.error for empty results', async () => {
       expect(await text(httpError({ error: 'bad', results: [] }))).toBe('bad')
     })
@@ -270,5 +281,45 @@ describe('Candidates', () => {
     const socket = socketOf()
     w.unmount()
     expect(socket.disconnect).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Candidates without routers', () => {
+  const TEXT = 'Patyk is not managing any router; check the Configuration page.'
+
+  it('reads the no_devices refusal out and drops it when a router is back', async () => {
+    const w = await mountPage([CAND('A', { comment: 'x' })])
+    await w.find('input').setValue('phone')
+    axios.post.mockRejectedValueOnce(httpError({ error: 'no_devices' }))
+    await w.find('.btn-success').trigger('click')
+    await flushPromises()
+    expect(w.find('[role=alert]').text()).toBe(TEXT)
+    socketOf().handlers.master_update({ initialised: true, devices: [] })
+    await flushPromises()
+    expect(routers.none).toBe(true)
+    expect(w.find('[role=alert]').exists()).toBe(true)
+    socketOf().handlers.master_update({ initialised: true, devices: ['router-1'] })
+    await flushPromises()
+    expect(routers.none).toBe(false)
+    expect(w.find('[role=alert]').exists()).toBe(false)
+  })
+
+  it('keeps another error when a router appears', async () => {
+    const w = await mountPage([CAND('A')])
+    await w.find('input').setValue('phone')
+    axios.post.mockRejectedValueOnce(httpError({ error: 'router error' }))
+    await w.find('.btn-success').trigger('click')
+    await flushPromises()
+    socketOf().handlers.master_update({ initialised: true, devices: ['router-1'] })
+    await flushPromises()
+    expect(w.find('[role=alert]').text()).toBe('router error')
+  })
+})
+
+describe('Candidates banner state', () => {
+  it('takes the router list from the loaded master', async () => {
+    routers.none = true
+    await mountPage([], { initialised: true, devices: ['router-1'] })
+    expect(routers.none).toBe(false)
   })
 })

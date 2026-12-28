@@ -367,6 +367,23 @@ describe('HistoryPage rollback', () => {
     w.unmount()
   })
 
+  it.each(['.view', '.next', '.prev'])('%s clears the rolled back message, which the reload kept', async (button) => {
+    const w = await open(PREVIEW, 0)
+    axios.post.mockResolvedValueOnce({ data: { success: true } })
+    serve(undefined, 100)
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    expect(text(w, '.done')).toBe('Rolled back.')
+    if (button === '.prev') {
+      // a rollback reloads page one, where Newer is disabled
+      w.vm.offset = 50
+      await flushPromises()
+    }
+    await w.find(button).trigger('click')
+    await flushPromises()
+    expect(w.find('.done').exists()).toBe(false)
+  })
+
   it('a failed apply closes the dialog, names the routers, reloads and leaves the focus on the error', async () => {
     const w = await open(PREVIEW, 0, undefined, true)
     axios.post.mockRejectedValueOnce({ response: { data: { error: 'router error', results: [{ device: 'r1', error: 'router error' }] } } })
@@ -448,5 +465,15 @@ describe('DiffLines', () => {
     const entry = field === 'changed' ? { rule: RULE, fields: {} } : RULE
     const w = mount(DiffLines, { props: { diff: { ...NODIFF, [field]: [entry] } } })
     expect(w.find('.same').exists()).toBe(false)
+  })
+})
+
+describe('HistoryPage with no router', () => {
+  it('reads the rollback refusal out as a sentence', async () => {
+    const w = await mountPage()
+    axios.post.mockRejectedValueOnce({ response: { status: 409, data: { error: 'no_devices' } }, message: 'x' })
+    await w.findAll('.rollback')[1].trigger('click')
+    await flushPromises()
+    expect(w.find('.error').text()).toBe('Patyk is not managing any router; check the Configuration page.')
   })
 })

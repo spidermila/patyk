@@ -2,7 +2,7 @@
   <section class="import-page">
     <div>
       <h1 class="text-center">Import master list</h1>
-      <div v-if="error" class="alert alert-danger">{{ error }}</div>
+      <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
       <div v-if="initialised === false" class="alert alert-info state-uninitialised">
         The master list is not initialised. Nothing is written to the routers.
       </div>
@@ -52,9 +52,12 @@
 <script>
 import axios from 'axios';
 import io from 'socket.io-client';
+import { ERRORS, noteDevices } from '@/networks';
 
-const errorText = (error) =>
-  (error.response && error.response.data && error.response.data.error) || error.message;
+const errorText = (error) => {
+  const code = error.response && error.response.data && error.response.data.error;
+  return ERRORS[code] || code || error.message;
+};
 
 export default {
   data() {
@@ -70,7 +73,15 @@ export default {
   mounted() {
     this.load();
     this.socket = io();
-    this.socket.on('master_update', (data) => { this.initialised = data.initialised; });
+    this.socket.on('master_update', (data) => {
+      noteDevices(data.devices);
+      this.initialised = data.initialised;
+      // a router is back: preview it
+      if (data.devices?.length && this.error === ERRORS.no_devices) {
+        this.error = '';
+        this.load();
+      }
+    });
   },
   beforeUnmount() {
     this.socket.disconnect();
@@ -78,14 +89,18 @@ export default {
   methods: {
     load() {
       axios.get('/api/master')
-        .then(response => { this.initialised = response.data.initialised; })
+        .then(response => {
+          noteDevices(response.data.devices);
+          this.initialised = response.data.initialised;
+        })
         .catch(error => { this.error = errorText(error); });
       axios.post('/api/master/import/preview')
         .then(response => {
           this.preview = response.data;
           response.data.conflicts.forEach((c, i) => { this.picked[i] = Object.keys(c.values).find(d => c.values[d] === c.default); });
         })
-        .catch(error => { this.error = errorText(error); });
+        // an older preview would name routers that cannot be imported now
+        .catch(error => { this.preview = null; this.error = errorText(error); });
     },
     ruleOf(c) {
       return this.preview.rules.find(r => `${r.mac}|${r.interface}|${r.action}` === c.key);

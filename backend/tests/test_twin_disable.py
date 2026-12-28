@@ -188,11 +188,26 @@ def test_a_rollback_that_makes_twins_differ_is_refused(pair):
     assert snapshot_of(mod, fake) == before
 
 
+def test_the_token_rule_is_kept_when_it_comes_first(pair):
+    mod, client, fake = pair
+    token, raw = reversed(master.load(mod.store))
+    master.save(mod.store, [token, {**raw, 'disabled': True}])
+    status = read(client)['status']
+    assert status[TOK]['r1']['state'] != 'twin'
+    assert status[RAW]['r1'] == {
+        'state': 'twin', 'of': TOK, 'disagrees': True,
+        'router_disabled': False,
+    }
+
+
 def test_a_shadowed_twin_reports_twin_and_other_networks_stay_absent(pair):
     mod, client, fake = pair
     status = read(client)['status']
     assert status[RAW]['r1']['state'] == 'in_sync'
-    assert status[TOK]['r1'] == {'state': 'twin', 'of': RAW}
+    assert status[TOK]['r1'] == {
+        'state': 'twin', 'of': RAW, 'disagrees': False,
+        'router_disabled': False,
+    }
     assert status[TOK]['r2']['state'] != 'twin'
     master.save(mod.store, [master_rule('d', '@9')])
     assert read(client)['status'][RAW]['r1'] == {'state': 'no_network'}
@@ -271,7 +286,9 @@ def test_an_interface_edit_may_not_move_a_twin_pair_to_another_router(
         {'id': 'd' * 32, 'interface': 'guests'},
     )
     assert response.status_code == 409
-    assert response.get_json()['error'] == mod.TWINS
+    assert response.get_json()['error'] == (
+        'on r1, |guests|reject and |@1|reject would be the same rule'
+    )
     assert master.load(mod.store) == saved
 
 
@@ -403,5 +420,128 @@ def test_an_edit_that_moves_a_pair_from_r1_to_r2_is_refused(
         {'id': 'd' * 32, 'interface': 'haven'},
     )
     assert response.status_code == 409
-    assert response.get_json()['error'] == mod.TWINS
+    assert response.get_json()['error'] == (
+        'on r2, |haven|reject and |@1|reject would be the same rule'
+    )
     assert master.load(mod.store) == saved
+
+
+@pytest.mark.parametrize(
+    ('kept', 'shadowed', 'router'),
+    [(True, False, True), (False, True, False), (False, True, None)],
+)
+def test_a_shadowed_twin_says_how_it_disagrees(pair, kept, shadowed, router):
+    mod, client, fake = pair
+    rules = master.load(mod.store)
+    rules[0]['disabled'], rules[1]['disabled'] = kept, shadowed
+    master.save(mod.store, rules)
+    fake.acl['r1'] = [] if router is None else [
+        row(
+            **{
+                **json.loads(fake.acl['r1'][0]),
+                'disabled': str(router).lower(),
+            },
+        ),
+    ]
+    refresh(client)
+    assert read(client)['status'][TOK]['r1'] == {
+        'state': 'twin', 'of': RAW, 'disagrees': True,
+        'router_disabled': router,
+    }
+
+
+@pytest.mark.parametrize(
+    ('drifted', 'expected'), [
+        (['true', 'false'], False), (['true'] * 2, True),
+    ],
+)
+def test_a_twins_router_rule_is_off_only_if_every_copy_is(
+    pair, drifted, expected,
+):
+    mod, client, fake = pair
+    fields = json.loads(fake.acl['r1'][0])
+    fake.acl['r1'] = [
+        row(**{**fields, '.id': f'*{i}', 'disabled': off})
+        for i, off in enumerate(drifted, 1)
+    ]
+    refresh(client)
+    state = read(client)['status'][TOK]['r1']
+    assert state['router_disabled'] is expected
+
+
+def test_three_rules_twinned_in_a_chain_name_each_routers_first(pair):
+    mod, client, fake = pair
+    third = {**master_rule('f', 'haven'), 'disabled': True}
+    master.save(mod.store, [*master.load(mod.store), third])
+    status = read(client)['status']
+    assert [
+        (status[i][r]['of'], status[i][r]['disagrees'])
+        for i, r in ((TOK, 'r1'), ('f' * 32, 'r2'))
+    ] == [(RAW, False), (TOK, True)]
+
+
+@pytest.mark.parametrize('rid', ['a', 'd'])
+def test_details_of_a_twin_without_a_mac_carry_the_other_rule(pair, rid):
+    mod, client, fake = pair
+    master.save(
+        mod.store, [master_rule('a', 'private'), *master.load(mod.store)],
+    )
+    body = read(client, f'/api/master/rule/{TOK}/details')
+    (entry,) = body['rules']
+    other = entry['status']['r1']['other']
+    assert other['number'] == 1
+    assert (other['rule']['interface'], other['rule']['comment']) == (
+        'guests', 'raw',
+    )
+    body = read(client, f'/api/master/rule/{rid * 32}/details')
+    assert 'other' not in body['rules'][0]['status']['r1']
+
+
+def test_a_new_pair_names_the_first_configured_router_and_rules(
+    nets,  # noqa: F811
+):
+    mod, client, fake = twinned_on_both(nets)
+    mod.store.execute(
+        'INSERT INTO network_members (device, list, network)'
+        " VALUES ('a0', 'guests', 1)",
+    )
+    rules = [
+        master_rule('d', 'guests'), master_rule('e', '@1'),
+        master_rule('f', 'private'), master_rule('a', 'private'),
+    ]
+    assert mod.twin_conflict([], rules) == (
+        'on r1, |guests|reject and |@1|reject would be the same rule'
+    )
+
+
+def test_a_new_pair_says_that_its_router_is_not_configured(
+    nets,  # noqa: F811
+):
+    mod, client, fake = nets
+    network = post(client, '/api/networks', {'name': 'Elsewhere'})
+    nid = network.get_json()['network']
+    mod.store.execute(
+        'INSERT INTO network_members (device, list, network)'
+        " VALUES ('r3', 'x', ?)", (nid,),
+    )
+    rules = [master_rule('d', 'x'), master_rule('e', f'@{nid}')]
+    assert mod.twin_conflict([], rules) == (
+        f'on r3 (not configured), |x|reject and |@{nid}|reject '
+        'would be the same rule'
+    )
+
+
+def test_a_new_pair_is_the_one_of_the_earliest_rules(nets):  # noqa: F811
+    mod, client, fake = nets
+    macs = [f'02:00:00:00:00:{i:02X}' for i in range(8)]
+    rules = [
+        master_rule(f'{i:x}', interface, mac)
+        for i, (mac, interface) in enumerate(
+            (mac, interface) for mac in macs
+            for interface in ('guests', '@1')
+        )
+    ]
+    assert mod.twin_conflict([], rules) == (
+        f'on r1, {macs[0]}|guests|reject and {macs[0]}|@1|reject '
+        'would be the same rule'
+    )

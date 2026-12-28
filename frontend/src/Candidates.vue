@@ -8,7 +8,7 @@
               Refresh
       </button>
     </div>
-    <div v-if="error" class="alert alert-danger">{{ error }}</div>
+    <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
     <div v-if="masterInitialised === false" class="alert alert-info import-hint">
       The master list is not initialised, so Allow and Reject change the routers directly.
       <router-link to="/acl/import">Import the master list</router-link>
@@ -73,6 +73,7 @@ import axios from 'axios';
 import io from 'socket.io-client';
 import RuleDetails from '@/RuleDetails.vue';
 import { deviceLine, historyLine, leaseLine, networkChip } from '@/insights';
+import { ERRORS, noteDevices, textLabel } from '@/networks';
 
 const RESULT_LABELS = {
   conflict: 'conflicting rule exists',
@@ -106,6 +107,7 @@ export default {
       });
     axios.get('/api/master')
       .then(response => {
+        noteDevices(response.data.devices);
         this.masterInitialised = response.data.initialised;
       })
       .catch(error => {
@@ -113,6 +115,9 @@ export default {
       });
     this.socket = io();
     this.socket.on('master_update', (data) => {
+      noteDevices(data.devices);
+      // a router is back: the refusal for having none is over
+      if (data.devices?.length && this.error === ERRORS.no_devices) this.error = '';
       this.masterInitialised = data.initialised;
     });
     this.socket.on('connect', () => {
@@ -161,10 +166,11 @@ export default {
       if (!data) {
         return error.message;
       }
+      const message = data.error ? ERRORS[data.error] || textLabel(data.error) : error.message;
       const failed = (data.results || [])
         .map(r => `${r.device}: ${r.error || RESULT_LABELS[r.result] || r.result}${r.verified === false ? ' (not verified)' : ''}`)
         .join('; ');
-      return failed ? `${data.error} (${failed})` : data.error;
+      return failed ? `${message} (${failed})` : message;
     },
     send(candidate, action) {
       candidate.isProcessing = true;

@@ -3,6 +3,7 @@ import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import axios from 'axios'
 import io from 'socket.io-client'
 import ImportPage from '@/ImportPage.vue'
+import { routers } from '@/networks'
 
 const PREVIEW = {
   rules: [
@@ -197,5 +198,47 @@ describe('ImportPage', () => {
     await flushPromises()
     expect(axios.get).toHaveBeenCalledTimes(1)
     expect(axios.post).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ImportPage without routers', () => {
+  const TEXT = 'Patyk is not managing any router; check the Configuration page.'
+  const refusal = (status, error) => ({ response: { status, data: { error } }, message: 'x' })
+
+  it('reads the refusal out and previews again when a router is back', async () => {
+    const { w } = await mountPage({ previewResult: refusal(409, 'no_devices') })
+    expect(w.find('[role=alert]').text()).toBe(TEXT)
+    socketOf().handlers.master_update({ initialised: false, devices: [] })
+    await flushPromises()
+    expect(routers.none).toBe(true)
+    expect(axios.post).toHaveBeenCalledTimes(1)
+    axios.get.mockResolvedValueOnce({ data: { initialised: false } })
+    axios.post.mockResolvedValueOnce({ data: CLEAN })
+    socketOf().handlers.master_update({ initialised: false, devices: ['router-1'] })
+    await flushPromises()
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    expect(w.find('.summary').exists()).toBe(true)
+  })
+
+  it('drops the old preview when the last router went before the import', async () => {
+    const { w } = await mountPage({ preview: CLEAN })
+    axios.post.mockRejectedValueOnce(refusal(409, 'no_devices'))
+    axios.get.mockResolvedValueOnce({ data: { initialised: false } })
+    axios.post.mockRejectedValueOnce(refusal(409, 'no_devices'))
+    await w.find('.confirm').trigger('click')
+    await flushPromises()
+    expect(w.find('[role=alert]').text()).toBe(TEXT)
+    expect(w.find('.summary').exists()).toBe(false)
+  })
+})
+
+describe('ImportPage banner state', () => {
+  it('takes the router list from the loaded master', async () => {
+    routers.none = true
+    axios.get.mockResolvedValueOnce({ data: { initialised: false, devices: ['router-1'] } })
+    axios.post.mockResolvedValueOnce({ data: CLEAN })
+    mount(ImportPage, { global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(routers.none).toBe(false)
   })
 })

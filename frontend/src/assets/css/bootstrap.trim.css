@@ -229,6 +229,7 @@ textarea.form-control.is-invalid{padding-right: calc(1.5em + 0.75rem); backgroun
 .gap-2{gap: 0.5rem !important;}
 .text-start{text-align: left !important;}
 .text-center{text-align: center !important;}
+.text-wrap{white-space: normal !important;}
 .text-nowrap{white-space: nowrap !important;}
 .text-success{--bs-text-opacity: 1; color: rgba(var(--bs-success-rgb), var(--bs-text-opacity)) !important;}
 .text-warning{--bs-text-opacity: 1; color: rgba(var(--bs-warning-rgb), var(--bs-text-opacity)) !important;}

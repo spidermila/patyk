@@ -247,3 +247,33 @@ def test_mentioning_skips_a_snapshot_whose_trigger_has_no_summary(
         'UPDATE snapshots SET trigger=? WHERE id=?', (trigger, sid),
     )
     assert hist.mentioning('MAC-X', 5) == []
+
+
+def test_rename_device_rewrites_keys_summary_and_hash(store):
+    history = History(store, 10)
+    old = history.save(
+        {'r1': [], 'r2': [{'id': '*1'}]}, None, {'summary': 'r1'},
+    )
+    assert history.device_names() == {'r1', 'r2'}
+    history.rename_device('r1', 'r3')
+    snap = history.get(old)
+    assert list(snap['devices']) == ['r3', 'r2']
+    assert snap['trigger'] == {'summary': 'r1'}
+    assert history.list()[0]['counts'] == {'r3': 0, 'r2': 1}
+    # the stored hash is that of the new content
+    assert history.save(snap['devices'], None, {}) is None
+    assert history.save({'r1': [], 'r2': [{'id': '*1'}]}, None, {})
+
+
+@pytest.mark.parametrize(
+    'column, value', [
+        ('devices', 'junk'), ('devices', '[1]'), ('summary', 'junk'),
+    ],
+)
+def test_rename_device_leaves_an_unreadable_row_alone(store, column, value):
+    history = History(store, 10)
+    history.save({'r1': []}, None, {})
+    store.execute(f'UPDATE snapshots SET {column}=?', (value,))
+    before = [dict(r) for r in store.query('SELECT * FROM snapshots')]
+    history.rename_device('r1', 'r3')
+    assert [dict(r) for r in store.query('SELECT * FROM snapshots')] == before

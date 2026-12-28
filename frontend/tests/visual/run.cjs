@@ -52,6 +52,9 @@ const MASTER = {
   }])),
   extra: { ccr: [{ device: 'ccr', id: '*9', comment: 'stray', mac: '02:00:00:00:00:09', interface: 'guests', action: 'accept', disabled: false }], ax3: [] }, order_drift: { ccr: false, ax3: false }, errors: {},
 };
+// one agreeing and one disagreeing twin, for the look of their badges
+MASTER.status.r3.ax3 = { state: 'twin', of: 'r1', disagrees: false, router_disabled: false };
+MASTER.status.r9.ax3 = { state: 'twin', of: 'r5', disagrees: true, router_disabled: true };
 // Candidates as the backend sends them (insights fields from tests/test_api_insights shapes, names shaped like the router samples)
 const NET = (vlan_id, label, ssid = null) => ({ vlan_id, label, ssid });
 const OLD_CAND = { interface: 'guests', timestamp: '2026-10-16 10:00:00', comment: '' };
@@ -92,7 +95,7 @@ const CANDS = [
   { mac: '02:00:00:00:00:02', ...OLD_CAND, interface: 'IOT', timestamp: '2026-10-16 10:05:00', comment: 'tv' },
 ];
 const RULE = { device: 'ccr', id: '*1', comment: 'phone', mac: '02:00:00:00:00:01', interface: 'guests', action: 'accept', disabled: false };
-const CONFIG = { global: { log_dir: '/var/log', username: 'admin', port: 8080 }, devices: [{ name: 'ccr', address: '10.0.0.1', capsman: 'yes', wifi: 'no' }] };
+const CONFIG = { global: { log_dir: '/var/log', username: 'admin', port: 8080 }, devices: [{ name: 'ccr', address: '192.0.2.1', port: null, username: null, type: 'capsman' }, { name: 'ax3', address: '192.0.2.2', port: 2222, username: 'patyk', type: 'wifi' }] };
 const PREVIEW = {
   rules: [{ mac: '02:00:00:00:00:01', interface: 'guests', action: 'accept', comment: 'phone', disabled: false, sources: ['ccr', 'ax3'] }],
   conflicts: [{ key: '02:00:00:00:00:01|guests|accept', field: 'comment', values: { ccr: 'phone', ax3: 'mobile' }, default: 'phone' }],
@@ -119,6 +122,7 @@ const DETAILS = {
   connected: [], sessions: [], findings: [FINDINGS.findings[0]], snapshots: [{ id: 's1', time: '2026-10-14T10:00:00+01:00', summary: 'add master rule x' }], candidate: null,
   poll: { enabled: true, interval: 900, running: false, served: 1, time: '2026-10-15 12:00:00', next: '2026-10-15 12:15:00', devices: { ccr: 'ok' } },
 };
+DETAILS.rules[0].status.ax2 = { ...MASTER.status.r9.ax3, other: { number: 5, rule: RULES[5] } };
 // /api/networks: a router that is new with a proposal of each kind, a stale member, a VLAN without a list, a router that was not read
 const MEMBER = (device, list, over = {}) => ({ device, list, state: 'ok', vlan_ids: [141], ssids: ['mynet-obstacle'], interfaces: ['wifi141-2g', 'wifi141-5g'], label: 'Guest', ...over });
 const LIST = (list, over = {}) => ({ list, vlan_ids: [], ssids: [], interfaces: [], label: null, network: null, mapped: false, ...over });
@@ -309,6 +313,7 @@ function phoneChecks() {
     const head = table.querySelector('thead').getBoundingClientRect(), problems = [];
     if (head.width > 1 || head.height > 1) problems.push(`header row still visible (${head.width}x${head.height})`);
     const rows = [...table.querySelectorAll('tbody > tr')];
+    if (!rows.length) continue; // an empty list has no card to judge
     const inDialog = !!table.closest('.plan-dialog');
     // a later column will mix an element and text in one cell: try it on the first row (text after the element is what a grid layout loses)
     const mixed = document.createElement('td');
@@ -579,6 +584,22 @@ const PROBES = {
       check(m.legendImg !== 'none', `legend disabled sample keeps its hatch (${m.legendImg.slice(0, 30)})`);
       check(m.unreachable === 'line-through', `fully unreachable rule name is struck through (${m.unreachable})`);
       await p.screenshot({ path: path.join(OUT, `${scheme}-acl-${name}.png`), fullPage: true });
+      if (width === 375) {
+        // scrolled to just past the sticky columns, the whole twin badge must be on screen and unobscured
+        const twins = await p.evaluate(() => [...document.querySelectorAll('.master-table .badge')].filter(b => /twin of|disagrees with/.test(b.textContent)).map(b => {
+          const box = b.closest('.table-responsive');
+          b.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); // Bootstrap makes page scrolling smooth
+          const edge = b.closest('tr').querySelector('.rule-col').getBoundingClientRect().right;
+          box.scrollLeft += b.getBoundingClientRect().left - edge - 1;
+          const r = b.getBoundingClientRect(), y = r.top + r.height / 2;
+          const out = { text: b.textContent.trim(), width: r.width, room: box.getBoundingClientRect().right - edge,
+            seen: r.left >= edge && r.right <= box.getBoundingClientRect().right && [r.left + 2, r.right - 2].every(x => document.elementFromPoint(x, y) === b) };
+          box.scrollLeft = 0;
+          return out;
+        }));
+        check(twins.length === 2 && twins.every(t => t.seen), `${scheme} /ACL @375: each twin badge is whole beside the sticky columns (${twins.map(t => `"${t.text}" ${t.width.toFixed(0)}px of ${t.room.toFixed(0)}px`).join('; ')})`);
+        await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      }
       await p.evaluate(() => { document.querySelector('.table-responsive').scrollLeft = 9999; });
       await p.waitForTimeout(100);
       const sticky = await p.evaluate(() => {
@@ -693,7 +714,7 @@ const PROBES = {
           const ph = await p.evaluate(phoneChecks);
           check(ph.targets.length === 0, `${tag}: ${ph.n} buttons, links and fields are >= 44x44 ${ph.targets.slice(0, 4).join(' | ')}`);
           check(ph.fonts.length === 0, `${tag}: all text >= 12px (smallest ${ph.minFont}px) ${ph.fonts.slice(0, 3).join(' | ')}`);
-          const cardTables = { '/candidates': 'MAC,Interface,Seen,About,Comment', '/configuration': 'Name,Address,Legacy CAPsMAN,WiFi', '/history': 'Time,Change,Rules', '/ACL': 'Device,#,Comment,MAC,Interface,Action,State', '/networks': ['List,VLANs,SSIDs,Why,Network', 'Router,List,VLANs,SSIDs,State,Move', 'List,VLANs,SSIDs,Interfaces,Network'] };
+          const cardTables = { '/candidates': 'MAC,Interface,Seen,About,Comment', '/configuration': 'Name,Address,Type,Port,Username', '/history': 'Time,Change,Rules', '/ACL': 'Device,#,Comment,MAC,Interface,Action,State', '/networks': ['List,VLANs,SSIDs,Why,Network', 'Router,List,VLANs,SSIDs,State,Move', 'List,VLANs,SSIDs,Interfaces,Network'] };
           const wanted = [].concat(cardTables[route] || []);
           // /networks: one proposal table, a member table of each of the two networks, a list table of each of the two read routers
           check(ph.cards.length === (route === '/networks' ? 5 : wanted.length), `${tag}: ${ph.cards.length} card table(s)`);
@@ -1019,6 +1040,149 @@ const PROBES = {
       await p.waitForSelector('.plan-dialog');
       await p.waitForTimeout(150);
       await axeCheck(p, `${scheme} /history @${width} rollback dialog open`);
+      await ctx.close();
+    }
+    for (const width of [1280, 375, 320]) {
+      // the device form: each test result, a field error, a failed save, the removal dialog and the messages
+      const ctx = await newCtx({ viewport: { width, height: 900 } });
+      const p = await ctx.newPage();
+      let reply; // {status, json} or a promise of it: what the next device POST gets
+      await p.route('**/api/**', async r => r.fulfill(r.request().method() === 'POST' && r.request().url().includes('/api/devices') ? await reply : fixture(r.request().url())));
+      await p.route('**/socket.io/**', r => r.abort());
+      await p.goto(url.replace('/ACL', '/configuration'));
+      await p.waitForSelector('.add-device');
+      const look = async (name, fullPage = true) => {
+        const tag = `${scheme} /configuration ${name} @${width}`;
+        await p.waitForTimeout(200);
+        await axeCheck(p, tag);
+        const o = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: innerWidth }));
+        check(o.sw <= o.vw, `${tag}: no horizontal scroll (${o.sw} <= ${o.vw})`);
+        const c = await p.evaluate(sweepPage);
+        check(c.fails.length === 0, `${tag}: ${c.texts} texts and ${c.uis} borders keep their contrast ${c.fails.slice(0, 3).join(' | ')}`);
+        if (width <= 375) {
+          const ph = await p.evaluate(phoneChecks);
+          check(ph.targets.length === 0 && ph.fonts.length === 0, `${tag}: ${ph.n} targets >= 44x44, text >= 12px ${[...ph.targets, ...ph.fonts].slice(0, 4).join(' | ')}`);
+        }
+        await p.screenshot({ path: path.join(OUT, `${scheme}-device-${name}-${width}.png`), fullPage });
+      };
+      const focused = sel => p.evaluate(s => document.activeElement === document.querySelector(s), sel);
+      await p.click('.add-device');
+      check(await focused('#device-name'), `${scheme} /configuration @${width}: opening the form focuses the name`);
+      await look('form-add');
+      let answer;
+      reply = new Promise(done => { answer = done; });
+      await p.click('.test');
+      await p.waitForSelector('text=Testing…');
+      await look('testing');
+      answer({ json: { success: true, result: 'ok', rules: 12 } });
+      await p.waitForSelector('text=Connection works: 12 rules read.');
+      check(await focused('.test'), `${scheme} /configuration @${width}: the focus returns to Test after its result`);
+      await look('test-ok');
+      for (const result of ['unreachable', 'auth_failed', 'host_key_rejected', 'read_failed', 'error']) {
+        reply = { json: { success: false, result } };
+        await p.click('.test');
+        await p.waitForSelector('.test-error');
+        await look(`test-${result}`);
+      }
+      reply = { status: 400, json: { success: false, error: 'address must be an IPv4 or IPv6 address or a host name', field: 'address' } };
+      await p.click('.save');
+      await p.waitForSelector('#error-address');
+      const tied = await p.evaluate(() => { const i = document.querySelector('#device-address'), e = document.querySelector('#error-address'); return { focused: document.activeElement === i, ids: i.getAttribute('aria-describedby'), invalid: i.getAttribute('aria-invalid'), below: e.getBoundingClientRect().top >= i.getBoundingClientRect().bottom - 1 }; });
+      check(tied.focused && tied.invalid === 'true' && (tied.ids || '').includes('error-address') && tied.below, `${scheme} /configuration @${width}: a field error is under its field, tied to it and focused (${JSON.stringify(tied)})`);
+      await look('field-error');
+      reply = { status: 502, json: { success: false, error: 'host_key_rejected' } };
+      await p.click('.save');
+      await p.waitForSelector('.form-error');
+      check(await focused('.form-error'), `${scheme} /configuration @${width}: a failed save focuses its message`);
+      await look('save-failed');
+      await p.click('.cancel-form');
+      await p.click('[aria-label="Edit ax3"]');
+      await look('form-edit');
+      reply = { json: { success: true, device: { name: 'ax3' }, loaded: false, in_history: true } };
+      await p.click('.save');
+      await p.waitForSelector('.done');
+      check(await focused('.done'), `${scheme} /configuration @${width}: a save focuses the success message`);
+      await look('saved');
+      await p.click('[aria-label="Remove ccr"]');
+      await p.waitForSelector('.plan-dialog');
+      const inside = () => p.evaluate(() => !!document.activeElement.closest('.plan-dialog'));
+      let kept = await inside();
+      for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); kept = kept && await inside(); }
+      check(kept, `${scheme} /configuration @${width}: the removal dialog takes the focus and Tab stays inside`);
+      await look('remove-dialog', false);
+      await p.keyboard.press('Escape');
+      check(await focused('[aria-label="Remove ccr"]'), `${scheme} /configuration @${width}: Escape closes the dialog and focuses Remove again`);
+      let release;
+      reply = new Promise(done => { release = done; });
+      await p.click('[aria-label="Remove ccr"]');
+      await p.click('.plan-dialog .confirm');
+      await p.waitForSelector('.plan-dialog >> text=Removing…');
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('Tab');
+      const held = await p.evaluate(() => ({ open: !!document.querySelector('.plan-dialog'), cancel: document.querySelector('.plan-dialog .cancel')?.disabled, inside: !!document.activeElement.closest('.plan-dialog') }));
+      check(held.open && held.cancel && held.inside, `${scheme} /configuration @${width}: a running removal keeps the dialog, its Cancel is disabled and the focus stays in (${JSON.stringify(held)})`);
+      await look('removing', false);
+      release({ json: { success: true } });
+      await p.waitForSelector('text=ccr removed.');
+      check(await focused('.done'), `${scheme} /configuration @${width}: a removal focuses the success message`);
+      await look('removed');
+      if (width === 375) {
+        await p.setViewportSize({ width, height: 568 });
+        await p.click('.add-device');
+        const gap = () => p.evaluate(() => document.querySelector('#device-name').getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom);
+        // Name half under the header, then Save without scrolling to the button
+        await p.evaluate(() => scrollBy({ top: document.querySelector('#device-name').getBoundingClientRect().top - 22, behavior: 'instant' }));
+        const before = await gap();
+        reply = { status: 400, json: { success: false, error: 'name must be 1 to 40 printable characters', field: 'name' } };
+        await p.evaluate(() => { document.activeElement.blur(); document.querySelector('.save').click(); });
+        await p.waitForSelector('#error-name');
+        await p.waitForTimeout(500);
+        const after = await gap();
+        check(before < 0 && after >= 0 && await focused('#device-name'), `${scheme} /configuration @375x568: the refused field comes out from under the header (${Math.round(before)}px -> ${Math.round(after)}px below it)`);
+      }
+      await ctx.close();
+    }
+    for (const width of [1280, 375]) {
+      // no router: every page loads, says so and links to Configuration
+      const none = url => {
+        const u = url.split('?')[0].replace(/^https?:\/\/[^/]+/, '');
+        if (u === '/api/configuration') return { json: { ...CONFIG, devices: [] } };
+        if (u === '/api/candidates' || u === '/api/acl') return { json: [] };
+        if (u === '/api/master') return { json: { ...MASTER, devices: [], status: Object.fromEntries(MASTER.rules.map(x => [x.id, {}])), extra: {}, order_drift: {}, errors: {} } };
+        if (u === '/api/master/inconsistencies') return { json: { findings: [], safe: 0 } };
+        if (u === '/api/networks') return { json: { ...NETWORKS, devices: [], proposals: [], pending: 0, links: [], networks: NETWORKS.networks.map(n => ({ ...n, members: [], missing_on: [] })) } };
+        if (u === '/api/master/import/preview') return { status: 409, json: { success: false, error: 'no_devices' } };
+        if (u.startsWith('/api/acl/rule/')) return { status: 404, json: { success: false, error: 'rule not found' } };
+        return fixture(url);
+      };
+      const ctx = await newCtx({ viewport: { width, height: 900 } });
+      for (const route of PAGES) {
+        const tag = `${scheme} no devices ${route} @${width}`;
+        const p = await ctx.newPage();
+        const errors = [];
+        p.on('pageerror', e => errors.push(String(e)));
+        await p.route('**/api/**', r => r.fulfill(none(r.request().url())));
+        await p.route('**/socket.io/**', r => r.abort());
+        await p.goto(url.replace('/ACL', route));
+        await p.waitForSelector('main#main h1');
+        if (route === '/configuration') await p.waitForSelector('.no-devices');
+        else await p.waitForSelector('.no-routers a[href="/configuration"]');
+        if (route === '/acl/import') await p.waitForSelector('text=Patyk is not managing any router; check');
+        await p.waitForTimeout(200);
+        const state = await p.evaluate(() => ({ banner: !!document.querySelector('.no-routers'), live: !!document.querySelector('.no-routers')?.closest('[role=status]'), sw: document.documentElement.scrollWidth, vw: innerWidth }));
+        check(route === '/configuration' ? !state.banner : state.banner && state.live, `${tag}: the banner is in a live region on every page but Configuration (${state.banner})`);
+        check(!errors.length && state.sw <= state.vw, `${tag}: no page error, no horizontal scroll (${state.sw} <= ${state.vw}) ${errors.join(' | ')}`);
+        if (route === '/ACL') check(await p.evaluate(() => [...document.querySelectorAll('.reorder, .sync')].every(b => b.disabled)), `${tag}: the plan buttons are disabled`);
+        await axeCheck(p, tag);
+        const c = await p.evaluate(sweepPage);
+        check(c.fails.length === 0, `${tag}: ${c.texts} texts and ${c.uis} borders keep their contrast ${c.fails.slice(0, 3).join(' | ')}`);
+        if (width === 375) {
+          const ph = await p.evaluate(phoneChecks);
+          check(ph.targets.length === 0 && ph.fonts.length === 0, `${tag}: ${ph.n} targets >= 44x44, text >= 12px ${[...ph.targets, ...ph.fonts].slice(0, 4).join(' | ')}`);
+        }
+        await p.screenshot({ path: path.join(OUT, `${scheme}-none${route.replace(/[^\w]+/g, '-')}-${width}.png`), fullPage: true });
+        await p.close();
+      }
       await ctx.close();
     }
     for (const reduce of [false, true]) {

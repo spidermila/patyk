@@ -1,4 +1,6 @@
+import ipaddress
 import re
+import unicodedata
 
 MAC_RE = re.compile(
     r'(?:[0-9A-F]{2}([:-])(?:[0-9A-F]{2}\1){4}[0-9A-F]{2}'
@@ -14,6 +16,19 @@ IFACE_RE = re.compile(r'[\w.\-]+')
 NET_TOKEN_RE = re.compile(r'@[1-9][0-9]*')
 ACTIONS = ('accept', 'reject')
 MAX_COMMENT = 200
+MAX_DEVICE_NAME = 40  # int: characters
+MAX_HOSTNAME = 253  # int: characters
+MAX_PORT = 65535  # int
+DEVICE_TYPES = ('capsman', 'wifi')  # tuple[str, ...]
+HOSTNAME_RE = re.compile(r'[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*')
+# printable to str.isprintable, yet drawn as nothing: fillers, the blank
+# braille cell, variation selectors and the grapheme joiner
+INVISIBLE_RE = re.compile(
+    '[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164'
+    '\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]',
+)
+# no `+`: RouterOS reads it as the start of console flags
+USERNAME_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
 
 
 def _text(value: object, what: str) -> str:
@@ -95,3 +110,73 @@ def flag(value: object, what: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f'{what} must be a boolean')
     return value
+
+
+def nfc(name: str) -> str:
+    """One spelling for names that look the same."""
+    return unicodedata.normalize('NFC', name)
+
+
+def device_name(value: object) -> str:
+    v = nfc(_text(value, 'name').strip())
+    if (
+        not 0 < len(v) <= MAX_DEVICE_NAME or not v.isprintable()
+        or INVISIBLE_RE.search(v)
+    ):
+        raise ValueError(
+            f'name must be 1 to {MAX_DEVICE_NAME} printable characters',
+        )
+    if not v[0].isalnum():
+        raise ValueError('name must start with a letter or digit')
+    if '/' in v or '|' in v:
+        raise ValueError('name must not contain / or |')
+    if v.casefold() == 'master':  # the master's row in the MAC check
+        raise ValueError('name master is reserved')
+    return v
+
+
+def device_address(value: object) -> str:
+    v = _text(value, 'address')
+    try:
+        ip = ipaddress.ip_address(v)
+    except ValueError:
+        if (
+            len(v) <= MAX_HOSTNAME and HOSTNAME_RE.fullmatch(v)
+            # digits and dots are a mistyped IPv4, not a host name
+            and v.strip('0123456789.')
+        ):
+            return v
+    else:
+        if not getattr(ip, 'scope_id', None):
+            return v
+    raise ValueError('address must be an IPv4 or IPv6 address or a host name')
+
+
+def device_port(value: object) -> int | None:
+    if value is None:
+        return None
+    if (
+        not isinstance(value, int) or isinstance(value, bool)
+        or not 0 < value <= MAX_PORT
+    ):
+        raise ValueError(f'port must be a whole number from 1 to {MAX_PORT}')
+    return value
+
+
+def device_username(value: object) -> str | None:
+    """None (or empty) means the global username."""
+    if value is None or value == '':
+        return None
+    v = _text(value, 'username')
+    if not USERNAME_RE.fullmatch(v):
+        raise ValueError(
+            'username must be 1 to 64 characters of A-Z a-z 0-9 . _ -',
+        )
+    return v
+
+
+def device_type(value: object) -> str:
+    v = _text(value, 'type')
+    if v not in DEVICE_TYPES:
+        raise ValueError('type must be capsman or wifi')
+    return v

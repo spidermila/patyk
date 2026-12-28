@@ -4,6 +4,7 @@ from datetime import datetime
 
 import paramiko
 import pytest
+from backend_libs import device as device_module
 from backend_libs.config import Config
 from backend_libs.device import CORE
 from backend_libs.device import decode_line
@@ -19,6 +20,8 @@ from backend_libs.device import to_log_entry
 from backend_libs.device import to_rule
 from backend_libs.logger import Logger
 from backend_libs.sightings import merge
+from conftest import Fake
+from conftest import markers
 
 MAC = '02:00:00:00:00:01'
 
@@ -128,7 +131,7 @@ class FakeDevice(Device):
 
     def run(self, cmd):
         self.cmds.append(cmd)
-        return self.output.split('\n')
+        return markers(cmd) + self.output.split('\n')
 
 
 def test_two_devices_both_have_rule_zero(tmp_path):
@@ -371,24 +374,32 @@ def test_update_rule_sends_mac_and_interface_only(tmp_path):
     d = FakeDevice('a', '', tmp_path)
     d.update_rule('*5', {'mac': MAC, 'interface': 'w1'})
     assert d.cmds == [
-        f'/interface/wifi/access-list/set *5 mac-address={MAC} interface=w1',
+        f'/interface/wifi/access-list/set *5 mac-address={MAC} interface=w1; '
+        ':put "ok 1"',
     ]
 
 
-def test_before_write_runs_before_the_command_and_can_abort(tmp_path):
+REMOVE = {'op': 'remove', 'id': '*5'}
+MOVE = {'op': 'move', 'id': '*5', 'before': '*6'}
+
+
+def test_before_write_runs_once_before_the_exec_and_can_abort(
+    tmp_path, monkeypatch,
+):
+    monkeypatch.setattr(device_module, 'MAX_SCRIPT', 1)  # one op per part
     d = FakeDevice('a', '', tmp_path)
     calls = []
     d.before_write = lambda: calls.append(list(d.cmds))
-    d.set_disabled('*5', True)
+    d.execute([REMOVE, MOVE])
     assert calls == [[]]
-    assert len(d.cmds) == 1
+    assert len(d.cmds) == 2
 
     def abort():
         raise RouterError('snapshot failed')
     d.before_write = abort
     with pytest.raises(RouterError):
-        d.move_rule('*5', '*6')
-    assert len(d.cmds) == 1
+        d.execute([MOVE])
+    assert len(d.cmds) == 2
 
 
 def test_reads_do_not_call_before_write(tmp_path):
@@ -475,22 +486,13 @@ def test_command_refuses_values_that_would_add_arguments(tmp_path, op):
         FakeDevice('a', '', tmp_path).command(op)
 
 
-def test_wrappers_send_the_command_strings(tmp_path):
+def test_wrappers_send_one_set_op(tmp_path):
     d = FakeDevice('a', '', tmp_path)
-    d.remove_rule('*5')
-    d.add_rule(MAC, 'accept', 'c', '*9', 'guests', True)
-    d.add_rule(MAC, 'accept', 'c')
     d.update_rule('*5', {'disabled': True})
     d.set_disabled('*5', False)
-    d.move_rule('*5', '*6')
     assert d.cmds == [
-        f'{WIFI}/remove *5',
-        f'{WIFI}/add mac-address={MAC} interface=guests action=accept '
-        'comment="c" disabled=yes place-before=*9',
-        f'{WIFI}/add mac-address={MAC} action=accept comment="c"',
-        f'{WIFI}/set *5 disabled=yes',
-        f'{WIFI}/set *5 disabled=no',
-        f'{WIFI}/move *5 destination=*6',
+        f'{WIFI}/set *5 disabled=yes; :put "ok 1"',
+        f'{WIFI}/set *5 disabled=no; :put "ok 1"',
     ]
 
 
@@ -871,3 +873,208 @@ def test_a_refused_login_without_a_key_file_is_auth_failed(
         raise paramiko.SSHException('x')
     monkeypatch.setattr(paramiko.SSHClient, 'connect', boom)
     assert reason_of(tmp_path, 22, '') == 'auth_failed'
+
+
+def test_no_ops_means_no_snapshot_and_no_exec(tmp_path):
+    d = FakeDevice('a', '', tmp_path)
+    d.before_write = lambda: pytest.fail('no snapshot without an op')
+    d.execute([])
+    assert d.cmds == []
+
+
+def test_the_script_numbers_each_command(tmp_path):
+    d = FakeDevice('a', '', tmp_path)
+    d.execute([REMOVE, MOVE])
+    assert d.cmds == [
+        f'{WIFI}/remove *5; :put "ok 1"; '
+        f'{WIFI}/move *5 destination=*6; :put "ok 2"',
+    ]
+
+
+def test_an_invalid_op_after_a_valid_one_sends_nothing(tmp_path):
+    d = FakeDevice('a', '', tmp_path)
+    d.before_write = lambda: pytest.fail('nothing to snapshot')
+    with pytest.raises(ValueError):
+        d.execute([REMOVE, {'op': 'remove', 'id': 'x'}])
+    assert d.cmds == []
+
+
+def test_markers_with_blank_lines_and_spaces_are_success(tmp_path):
+    Scripted(tmp_path, ['\n ok 1 \n\nok 2\n']).execute([REMOVE, MOVE])
+
+
+def unconfirmed(k, output=''):
+    text = f'no confirmation of op {k} of 3; ops {k}-3 may have been applied'
+    return text + (f'; router output: {output}' if output else '')
+
+
+CONFIRMED = 'ops 1-3 of 3 confirmed, but the exec failed'
+
+
+@pytest.mark.parametrize(
+    'result, message', [
+        ('', unconfirmed(1)),
+        ('ok 1', unconfirmed(2)),
+        ('ok 1\nok 2', unconfirmed(3)),
+        ('ok 1\nok 2\nok', unconfirmed(3, 'ok')),
+        ('ok 1\nno such item (4)', unconfirmed(2, 'no such item (4)')),
+        ('note\nok 1\nok 2\nboom', unconfirmed(3, 'note boom')),
+        ('ok 1\nok 1', unconfirmed(2)),
+        ('noteok 1\nok 2', unconfirmed(3, 'noteok 1')),
+        ('ok 1\nok 2\nok 3\nodd', f'{CONFIRMED}; router output: odd'),
+        ('odd\nok 1\nok 2\nok 3', f'{CONFIRMED}; router output: odd'),
+        (
+            'max line length 65535 exceeded!',
+            unconfirmed(1, 'max line length 65535 exceeded!'),
+        ),
+        (RouterError('x', ['ok 1', 'ok 2', 'ok 3']), CONFIRMED),
+        (RouterError('x', ['ok 1', 'boom']), unconfirmed(2, 'boom')),
+        (
+            RouterError('x', ['z' * 5000]),
+            unconfirmed(1, f"{'z' * 500}... (5000 chars)"),
+        ),
+        (
+            RouterUnreachable('down'),
+            'ops 1-3 of 3 not sent: down',
+        ),
+        (
+            RouterUnreachable('down', 'read_failed'),
+            'exec not completed, ops 1-3 of 3 may have been applied: down',
+        ),
+    ],
+)
+def test_anything_but_every_marker_is_a_failure(tmp_path, result, message):
+    d = Scripted(tmp_path, [result])
+    with pytest.raises(RouterError) as e:
+        d.execute([REMOVE, MOVE, REMOVE])
+    assert str(e.value) == message
+    assert type(e.value) is (
+        RouterUnreachable if isinstance(result, RouterUnreachable)
+        else RouterError
+    )
+    if isinstance(result, RouterUnreachable):
+        assert e.value.reason == result.reason
+    assert len(d.cmds) == 1
+
+
+def test_a_nonzero_exit_keeps_the_uncut_output(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    make_ssh(monkeypatch, status=1, out=b'ok 1\n' * 200)
+    d = Device(Config(), 'a', 'addr', False, 22, 'u', Logger(str(tmp_path)))
+    with pytest.raises(RouterError) as e:
+        d.run('x')
+    assert e.value.output == ['ok 1'] * 200 + ['bad']
+
+
+def on_fake(tmp_path, capsman=True):
+    fake = Fake()
+    d = Device(
+        Config(), 'r1', 'addr', capsman, 22, 'u', Logger(str(tmp_path)),
+    )
+    sent = []
+
+    def run(cmd):
+        sent.append(cmd)
+        return fake.run_on(d, cmd)
+    d.run = run
+    return fake, d, sent
+
+
+def add_op(comment):
+    return {
+        'op': 'add', 'rule': {**GOOD_RULE, 'comment': comment},
+        'before': None,
+    }
+
+
+HOSTILE = [
+    '"; /system reset-configuration; "', '$x', '[y]', '{z}', '?', 'a\\b',
+    'Kuchy\u0148 \U0001F4F6', ':put "ok 2"', 'x"; :put "ok 9',
+    '/access-list/print',
+]
+
+
+@pytest.mark.parametrize('capsman', [True, False])
+def test_hostile_comments_stay_literal_in_a_batch(tmp_path, capsman):
+    fake, d, sent = on_fake(tmp_path, capsman)
+    d.execute([add_op(c) for c in HOSTILE])
+    stored = [json.loads(r).get('comment') for r in fake.acl['r1'][1:]]
+    assert stored == HOSTILE
+    assert len(fake.writes) == len(HOSTILE)
+    assert len(sent) == 1
+    assert sent[0].isascii() and sent[0].isprintable()
+
+
+def step_length(d, k):
+    return len(f'{d.command(REMOVE)}; :put "ok {k}"')
+
+
+@pytest.mark.parametrize('spare, execs', [(0, 2), (-1, 4)])
+def test_a_part_holds_as_many_ops_as_fit(
+    tmp_path, monkeypatch, spare, execs,
+):
+    d = FakeDevice('a', '', tmp_path)
+    monkeypatch.setattr(
+        device_module, 'MAX_SCRIPT',
+        step_length(d, 1) + 2 + step_length(d, 2) + spare,
+    )
+    d.execute([REMOVE] * 4)
+    assert len(d.cmds) == execs
+    assert all(len(c) <= device_module.MAX_SCRIPT for c in d.cmds)
+    assert markers(' '.join(d.cmds)) == ['ok 1', 'ok 2', 'ok 3', 'ok 4']
+
+
+BIG = '\U0001F4F6' * 200  # 2400 bytes on the wire
+
+
+def test_a_large_batch_is_split_below_the_router_limit(tmp_path):
+    fake, d, sent = on_fake(tmp_path)
+    d.execute([add_op(BIG) for _ in range(60)])
+    total = len('; '.join(sent))
+    assert len(sent) == total // device_module.MAX_SCRIPT + 1 == 3
+    assert all(len(c) <= device_module.MAX_SCRIPT for c in sent)
+    assert len(fake.acl['r1']) == 61
+
+
+@pytest.mark.parametrize('capsman', [True, False])
+def test_a_failure_in_a_later_part_stops_the_rest(tmp_path, capsman):
+    fake, d, sent = on_fake(tmp_path, capsman)
+    ops = [add_op(BIG) for _ in range(60)]
+    ops[29] = {'op': 'remove', 'id': '*FFFF'}
+    with pytest.raises(
+        RouterError, match=r'^no confirmation of op 30 of 60; .*: no such',
+    ):
+        d.execute(ops)
+    assert len(sent) == 2
+    assert len(fake.acl['r1']) == 30
+
+
+def test_a_lost_later_part_names_its_ops(tmp_path, monkeypatch):
+    monkeypatch.setattr(device_module, 'MAX_SCRIPT', 1)
+    d = Scripted(tmp_path, ['ok 1', RouterUnreachable('down')])
+    with pytest.raises(RouterUnreachable, match=r'^ops 2-2 of 3 not sent'):
+        d.execute([REMOVE, MOVE, REMOVE])
+    assert len(d.cmds) == 2
+
+
+@pytest.mark.parametrize(
+    'first, message', [
+        (
+            RouterError('x', ['ok 1']),
+            'ops 1-1 of 3 confirmed, but the exec failed',
+        ),
+        (
+            '',
+            'no confirmation of op 1 of 3; ops 1-1 may have been applied',
+        ),
+    ],
+)
+def test_a_failed_part_never_names_unsent_ops(
+    tmp_path, monkeypatch, first, message,
+):
+    monkeypatch.setattr(device_module, 'MAX_SCRIPT', 1)
+    d = Scripted(tmp_path, [first])
+    with pytest.raises(RouterError) as e:
+        d.execute([REMOVE, MOVE, REMOVE])
+    assert str(e.value) == message
+    assert len(d.cmds) == 1

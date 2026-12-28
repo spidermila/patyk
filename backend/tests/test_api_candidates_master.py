@@ -361,3 +361,20 @@ def test_a_move_the_router_ignores_is_not_verified(env):
     assert [r['verified'] for r in response.get_json()['results']] == [
         True, False,
     ]
+
+
+def test_move_and_enable_are_one_exec_per_router(blocked):
+    client, fake = blocked
+    for name in ('r1', 'r2'):
+        disable(fake, name, 1)
+    assert post(
+        client, '/api/master/import', {'replace': True},
+    ).status_code == 200
+    fake.events.clear()
+    r = post(client, ALLOW, body(M2))
+    assert r.status_code == 200
+    assert [x['result'] for x in r.get_json()['results']] == [
+        'move_enable', 'move_enable',
+    ]
+    assert len(fake.writes) == 4
+    assert [n for e, n in fake.events if e == 'write'] == ['r1', 'r2']

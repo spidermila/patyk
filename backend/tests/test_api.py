@@ -1,5 +1,6 @@
 """HTTP-level tests of backend.py against a fake router (Device.run)."""
 import base64
+import json
 import pathlib
 
 import pytest
@@ -102,6 +103,8 @@ def test_enable_with_router_down_is_502_json(env):
     r = post(client, '/api/acl/enable', {'device': 'r1', 'id': '*1'})
     assert r.status_code == 502
     assert r.get_json() == {'success': False, 'error': 'router error'}
+    log = (pathlib.Path('logs') / 'patyk.log').read_text()
+    assert 'ops 1-1 of 1 not sent' in log
 
 
 def test_allow_partial_write_reports_per_device_and_emits(env, monkeypatch):
@@ -124,6 +127,7 @@ def test_allow_partial_write_reports_per_device_and_emits(env, monkeypatch):
     log = (pathlib.Path('logs') / 'patyk.log').read_text()
     assert f'r1 - accept mac={MAC} -> add' in log
     assert f'r2 - accept mac={MAC} -> router error' in log
+    assert 'r2 - write failed: ops 1-1 of 1 not sent' in log
 
 
 def test_router_error_text_not_leaked(env):
@@ -190,6 +194,7 @@ def test_allow_moves_then_enables_disabled_shadowed_accept(env):
         ('r1', '/caps-man/access-list/move *A destination=*1'),
         ('r1', '/caps-man/access-list/set *A disabled=no'),
     ]
+    assert [n for e, n in fake.events if e == 'write'] == ['r1', 'r2']
 
 
 def test_czech_comment_is_sent_as_byte_escapes(env):
@@ -357,6 +362,7 @@ def test_disable_ok_writes_set_disabled(env):
     r = post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
     assert r.status_code == 200
     assert fake.writes == [('r1', '/caps-man/access-list/set *1 disabled=yes')]
+    assert [n for e, n in fake.events if e == 'write'] == ['r1']
 
 
 def test_configuration_hides_secrets(env):
@@ -525,3 +531,44 @@ def test_acl_fetch_failure_marks_device_failed_until_a_write_refetch_clears_it(
         client, '/api/acl/disable', {'device': 'r2', 'id': '*9'},
     ).status_code == 200
     assert verdicts()['r2'] == 'default-accept'
+
+
+def test_allow_without_a_master_adds_an_enabled_rule(env):
+    client, fake = env
+    r = post(client, '/api/candidate/allow', {'mac': MAC, 'comment': 'x'})
+    assert r.status_code == 200
+    added = [
+        row for rows in fake.acl.values()
+        for row in map(json.loads, rows) if row.get('mac-address') == MAC
+    ]
+    assert len(added) == 2
+    assert not any('disabled' in row for row in added)
+
+
+@pytest.mark.parametrize('reread', [True, False])
+@pytest.mark.parametrize(
+    'url, extra, field, value', [
+        ('/api/acl/disable', {}, 'disabled', 'true'),
+        ('/api/acl/enable', {}, 'disabled', 'false'),
+        ('/api/acl/rule/update', {'comment': 'new'}, 'comment', 'new'),
+    ],
+)
+def test_a_failed_acl_page_write_is_reread(
+    env, url, extra, field, value, reread,
+):
+    client, fake = env
+    fake.drop_write_after = {'r1': 1}  # applied, never confirmed
+    fake.down_on_read_after_write = not reread
+    r = post(client, url, {'device': 'r1', 'id': '*1', **extra})
+    assert r.status_code == 502
+    assert r.get_json() == {'success': False, 'error': 'router error'}
+    assert json.loads(fake.acl['r1'][0])[field] == value
+    assert fake.events[-1][0] == ('read' if reread else 'write')
+    if reread:
+        cached = client.get('/api/acl', headers=AUTH).get_json()[0]
+        assert cached[field] == (
+            value == 'true' if field == 'disabled'
+            else value
+        )
+    errors = client.get('/api/master', headers=AUTH).get_json()['errors']
+    assert ('r1' in errors) is not reread

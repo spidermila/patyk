@@ -12,6 +12,7 @@ import paramiko
 import pytest
 from backend_libs import insights
 from backend_libs.device import Device
+from backend_libs.device import excerpt
 from backend_libs.device import LEASE_PROPLIST
 from backend_libs.device import NET_KEYS
 from backend_libs.device import RouterError
@@ -45,6 +46,14 @@ ARG_RE = re.compile(r'([\w-]+)=("(?:\\.|[^"\\])*"|\S+)')
 TIME_BOUND_RE = re.compile(r'time>"([^"]+)"\] do=\{:put \("(\w+) "')
 ROS_ESCAPE_RE = re.compile(r'\\(\\|[0-9A-F]{2}|.)')
 FIRST_NEW_ID = 1000
+STATEMENT_RE = re.compile(r'(?:"(?:\\.|[^"\\])*"|[^";])+')
+MARKER_RE = re.compile(r':put "(ok \d+)"')
+MAX_LINE = 65535  # int: a longer exec line is refused with status 0
+
+
+def markers(cmd: str) -> list[str]:
+    """What a router prints for a write script that succeeds."""
+    return [f'ok {k}' for k in re.findall(r':put "ok (\d+)"', cmd)]
 
 
 def unquote(value: str) -> str:
@@ -72,6 +81,8 @@ class Fake:
         self.fail_write_on: set[str] = set()
         self.fail_write_after: dict[str, int] = {}
         self.down_on_write: set[str] = set()
+        # device -> m: the session drops after m ops of a write script
+        self.drop_write_after: dict[str, int] = {}
         self.fail_cmd = ''
         self.fail_log: set[str] = set()
         self.down_on_read: set[str] = set()
@@ -178,6 +189,8 @@ class Fake:
         return out
 
     def run_on(self, dev, cmd):
+        if cmd.startswith('/'):
+            return self.write_on(dev, cmd)
         if ':put ("' in cmd:
             return self.poll_on(dev, cmd)
         if 'access-list/print' in cmd:
@@ -188,25 +201,59 @@ class Fake:
                 raise RouterUnreachable('router unreachable')
             self.events.append(('read', dev.name))
             return self.acl[dev.name]
+        raise AssertionError(f'unexpected command: {cmd}')
+
+    def write_on(self, dev, script):
+        """One exec of `;`-joined statements, as the routers run it: the
+        first error stops the script; legacy CAPsMAN prints it and exits 0,
+        wifi exits 1 (what Device.run raises). `writes` gets one entry per
+        command attempted, `events` one per exec."""
         if dev.name in self.down_on_write:
             raise RouterUnreachable(
                 "router unreachable: FileNotFoundError('/secret/key')",
             )
-        self.writes.append((dev.name, cmd))
         self.events.append(('write', dev.name))
-        if (
-            self.fail_writes or dev.name in self.fail_write_on or
-            (self.fail_cmd and self.fail_cmd in cmd) or
-            sum(n == dev.name for n, _ in self.writes) >
-            self.fail_write_after.get(dev.name, len(self.writes))
-        ):
-            return ['failure: boom']
-        return self.apply(dev.name, cmd)
+        if len(script.encode()) > MAX_LINE:
+            return [f'max line length {MAX_LINE} exceeded!']
+        statements = [s.strip() for s in STATEMENT_RE.findall(script)]
+        assert '; '.join(statements) == script, 'broken quoting'
+        drop = self.drop_write_after.get(dev.name)
+        out: list[str] = []
+        ran = 0
+        for statement in statements:
+            marker = MARKER_RE.fullmatch(statement)
+            if marker:
+                out.append(marker[1])
+                continue
+            if ran == drop:
+                break
+            ran += 1
+            self.writes.append((dev.name, statement))
+            try:
+                if (
+                    self.fail_writes or dev.name in self.fail_write_on or
+                    (self.fail_cmd and self.fail_cmd in statement) or
+                    sum(n == dev.name for n, _ in self.writes) >
+                    self.fail_write_after.get(dev.name, len(self.writes))
+                ):
+                    raise RouterError('failure: boom')
+                self.apply(dev.name, statement)
+            except RouterError as e:
+                out.append(str(e))
+                if dev.capsman:
+                    return out
+                raise RouterError(excerpt(' '.join(out)), out) from None
+        if drop is not None:
+            raise RouterUnreachable(
+                'router unreachable: TimeoutError()', 'read_failed',
+            )
+        return out
 
     def apply(self, dev_name, cmd):
         """Apply an add/set/remove/move command to self.acl. Like RouterOS,
-        an unknown id changes nothing and exits 1 with
-        `no such item (4) (<path>; line 1)`, which Device.run raises."""
+        an unknown id changes nothing and fails with
+        `no such item (4) (<path>; line 1)`, except a `move` to a missing
+        destination, which does nothing and reports nothing."""
         path, _, rest = cmd.partition(' ')
         verb = path.rsplit('/', 1)[1]
         rows = [json.loads(r) for r in self.acl[dev_name]]
@@ -218,12 +265,7 @@ class Fake:
         ids = {r['.id'] for r in rows}
         missing = (
             (verb != 'add' and target not in ids) or
-            (
-                verb == 'move' and (
-                    args['destination'] not in ids or
-                    args['destination'] == target
-                )
-            ) or
+            (verb == 'move' and args['destination'] == target) or
             (
                 verb == 'add' and 'place-before' in args and
                 args['place-before'] not in ids
@@ -231,6 +273,8 @@ class Fake:
         )
         if missing:
             raise RouterError(f'no such item (4) ({path}; line 1)')
+        if verb == 'move' and args['destination'] not in ids:
+            return []
         if verb == 'remove':
             del rows[index]
         elif verb == 'move':

@@ -581,6 +581,10 @@ def master_candidate(rules: list[dict], mac: str, action: str, comment: str):
     return change_master(new, key_of(rule), rule, labels=labels)
 
 
+def enable_op(rule_id: str) -> dict:
+    return {'op': 'set', 'id': rule_id, 'fields': {'disabled': False}}
+
+
 @locked
 def apply_mac_action(action: str):
     require_devices()
@@ -635,15 +639,21 @@ def apply_mac_action(action: str):
             if result == 'exists':
                 results.append({'device': d.name, 'result': result})
                 continue
+            if result == 'enable':
+                ops = [enable_op(cast(str, target))]
+            elif result in ('move', 'move_enable'):
+                rule_id, before = cast(tuple[str, str], target)
+                ops = [{'op': 'move', 'id': rule_id, 'before': before}]
+                if result == 'move_enable':
+                    ops.append(enable_op(rule_id))
+            else:
+                new_rule = {
+                    'mac': mac, 'interface': '', 'action': action,
+                    'comment': comment, 'disabled': False,
+                }
+                ops = [{'op': 'add', 'rule': new_rule, 'before': target}]
             try:
-                if result == 'enable':
-                    d.set_disabled(cast(str, target), False)
-                elif result in ('move', 'move_enable'):
-                    d.move_rule(*cast(tuple[str, str], target))
-                    if result == 'move_enable':
-                        d.set_disabled(cast(tuple[str, str], target)[0], False)
-                else:
-                    d.add_rule(mac, action, comment, target)
+                d.execute(ops)
             except RouterError as e:
                 logger.log('error', d.name, f'write failed: {e}')
                 status = 502
@@ -927,6 +937,7 @@ def set_disabled(disabled: bool):
         d.set_disabled(rule['id'], disabled)
     except RouterError as e:
         logger.log('error', d.name, f"set id={rule['id']} failed: {e}")
+        after_write([d])
         return router_error()
     logger.log(
         'info', d.name, f"disabled={disabled} id={rule['id']} -> ok",
@@ -977,6 +988,7 @@ def update_rule():
             d.update_rule(rule['id'], fields)
         except RouterError as e:
             logger.log('error', d.name, f"edit id={rule['id']} failed: {e}")
+            after_write([d])
             return router_error()
         logger.log('info', d.name, f"edit id={rule['id']} {fields} -> ok")
         after_write([d])
@@ -1254,57 +1266,60 @@ def move_target(
     return anchor
 
 
-def push_rule(
+def rule_ops(
     d: Device, rules: list[dict], old_key: tuple | None, rule: dict | None,
     previous_key: tuple | None = None, move: bool = False,
-) -> str:
-    """Make device `d` match the master change, using its fresh ACL
-    (acl[d.name]). `rule` is the new master rule, None for a delete. A
-    device rule already holding the new key is adopted and the old-key
-    rules are removed. `previous_key` is the key before an earlier failed
-    key change; its rules count as old-key rules too. With `move`, an
-    existing rule that sits after the next master rule the device has is
-    moved before it."""
+) -> tuple[str, list[dict]]:
+    """The result and the ops that make device `d` match the master change,
+    using its fresh ACL (acl[d.name]). `rule` is the new master rule, None
+    for a delete. A device rule already holding the new key is adopted and
+    the old-key rules are removed. `previous_key` is the key before an
+    earlier failed key change; its rules count as old-key rules too. With
+    `move`, an existing rule that sits after the next master rule the device
+    has is moved before it."""
     if rule is None:
         on_device = [r for r in acl[d.name] if key_of(r) == old_key]
-        for r in on_device:
-            d.remove_rule(r['id'])
-        return 'removed' if on_device else 'unchanged'
+        return (
+            'removed' if on_device else 'unchanged',
+            [{'op': 'remove', 'id': r['id']} for r in on_device],
+        )
     new_key = key_of(rule)
     on_device = [
         r for r in acl[d.name]
         if key_of(r) in (old_key, previous_key) and key_of(r) != new_key
     ]
     adopted = [r for r in acl[d.name] if key_of(r) == new_key]
+    ops: list[dict] = []
     removed = False
     if adopted:
-        for r in on_device:
-            d.remove_rule(r['id'])
+        ops += [{'op': 'remove', 'id': r['id']} for r in on_device]
         removed = bool(on_device)
         on_device = adopted
     elif len(on_device) > 1:
-        for r in on_device[1:]:
-            d.remove_rule(r['id'])
+        ops += [{'op': 'remove', 'id': r['id']} for r in on_device[1:]]
         on_device = on_device[:1]
     if not on_device:
         anchor = next_present(rules, rule, acl[d.name])
-        d.add_rule(
-            rule['mac'], rule['action'], rule['comment'],
-            anchor and anchor['id'],
-            rule['interface'], rule['disabled'],
-        )
-        return 'added'
+        new_rule = {
+            k: rule[k]
+            for k in ('mac', 'interface', 'action', 'comment', 'disabled')
+        }
+        before = anchor and anchor['id']
+        ops.append({'op': 'add', 'rule': new_rule, 'before': before})
+        return 'added', ops
     updated = removed
     for r in on_device:
         fields = {f: rule[f] for f in sync.RULE_FIELDS if r[f] != rule[f]}
         if fields:
-            d.update_rule(r['id'], fields)
+            ops.append({'op': 'set', 'id': r['id'], 'fields': fields})
             updated = True
     target = move_target(rules, rule, acl[d.name]) if move else None
     if target is not None:
-        d.move_rule(on_device[0]['id'], target['id'])
-        return 'moved'
-    return 'updated' if updated else 'unchanged'
+        ops.append(
+            {'op': 'move', 'id': on_device[0]['id'], 'before': target['id']},
+        )
+        return 'moved', ops
+    return 'updated' if updated else 'unchanged', ops
 
 
 def verified(
@@ -1340,7 +1355,7 @@ def local_args(
 ) -> dict[
     str, tuple[list[dict], tuple | None, dict | None, tuple | None],
 ]:
-    """Per device, what push_rule and verified get: the master and the keys
+    """Per device, what rule_ops and verified get: the master and the keys
     in the device's vocabulary, and the rule as the device has it. A rule
     whose network the device lacks is None, which removes the device's rule
     of the old key (and does nothing when that has no network either). A
@@ -1392,7 +1407,8 @@ def change_master(
             results.append({'device': d.name, 'error': 'router error'})
             continue
         try:
-            result = push_rule(d, *local[d.name], labels is not None)
+            result, ops = rule_ops(d, *local[d.name], labels is not None)
+            d.execute(ops)
         except (RouterError, ValueError) as e:
             logger.log('error', d.name, f'master write failed: {e}')
             changed.append(d)
@@ -1732,8 +1748,7 @@ def run_plan(
             continue
         changed.append(d)
         try:
-            for op in ops:
-                d.execute(op)
+            d.execute(ops)
         except RouterError as e:
             logger.log('error', name, f'{g.summary} failed: {e}')
             results.append({'device': name, 'error': 'router error'})

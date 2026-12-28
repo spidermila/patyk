@@ -800,7 +800,8 @@ def test_a_dropped_session_is_not_resent_and_never_success(
     }
     assert write_execs(fake) == ['r1', 'r2']
     assert len([1 for n, _ in fake.writes if n == 'r2']) == 2
-    assert 'connection lost, ops 1-5 of 5 may have been applied' in read_log()
+    lost = 'exec not completed, ops 1-5 of 5 may have been applied'
+    assert lost in read_log()
     failed = client.application.view_functions[
         'candidate_allow'
     ].__globals__['failed']

@@ -448,7 +448,7 @@ class Device:
         except RouterUnreachable as e:
             span = f'ops {done + 1}-{done + len(part)} of {total}'
             what = (
-                f'connection lost, {span} may have been applied'
+                f'exec not completed, {span} may have been applied'
                 if e.reason == 'read_failed' else f'{span} not sent'
             )
             raise RouterUnreachable(f'{what}: {e}', e.reason) from e
@@ -459,10 +459,11 @@ class Device:
         # success. A move to a missing destination is silent and passes here.
         if clean and out == want:
             return
-        # a marker is counted wherever it stands, so other output around it
-        # does not move the blame to an earlier op
+        # the highest marker proves the earlier ops ran, even if text printed
+        # without a newline swallowed one of their markers
         sent = done + len(part)
-        k = done + len(set(out) & set(want)) + 1
+        last = max((i for i, m in enumerate(want, 1) if m in out), default=0)
+        k = done + last + 1
         what = (
             f'no confirmation of op {k} of {total}; '
             f'ops {k}-{sent} may have been applied'

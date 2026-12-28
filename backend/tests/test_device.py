@@ -920,6 +920,7 @@ CONFIRMED = 'ops 1-3 of 3 confirmed, but the exec failed'
         ('ok 1\nno such item (4)', unconfirmed(2, 'no such item (4)')),
         ('note\nok 1\nok 2\nboom', unconfirmed(3, 'note boom')),
         ('ok 1\nok 1', unconfirmed(2)),
+        ('noteok 1\nok 2', unconfirmed(3, 'noteok 1')),
         ('ok 1\nok 2\nok 3\nodd', f'{CONFIRMED}; router output: odd'),
         ('odd\nok 1\nok 2\nok 3', f'{CONFIRMED}; router output: odd'),
         (
@@ -938,7 +939,7 @@ CONFIRMED = 'ops 1-3 of 3 confirmed, but the exec failed'
         ),
         (
             RouterUnreachable('down', 'read_failed'),
-            'connection lost, ops 1-3 of 3 may have been applied: down',
+            'exec not completed, ops 1-3 of 3 may have been applied: down',
         ),
     ],
 )

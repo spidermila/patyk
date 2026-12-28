@@ -137,6 +137,7 @@ def test_two_writes_in_one_request_snapshot_once(env):
     r = post(client, '/api/candidate/allow', {'mac': MAC, 'comment': 'x'})
     assert r.status_code == 200
     assert len([w for w in fake.writes if w[0] == 'r1']) == 2
+    assert fake.events.count(('write', 'r1')) == 1
     assert len(snapshots(client)) == 1
 
 

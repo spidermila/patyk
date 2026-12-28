@@ -716,7 +716,13 @@ def test_a_retry_that_leaves_the_old_rule_behind_is_not_verified(
             },
         ),
     )
-    monkeypatch.setattr(mod.Device, 'remove_rule', lambda self, rule_id: None)
+    execute = mod.Device.execute
+    monkeypatch.setattr(
+        mod.Device, 'execute',
+        lambda self, ops: execute(
+            self, [op for op in ops if op['op'] != 'remove'],
+        ),
+    )
     r = post(
         client, f'{RULE}/update', {
             'id': rid, 'action': 'reject', 'previous_key': {
@@ -872,3 +878,20 @@ def test_a_key_change_onto_an_extra_that_matches_changes_nothing_else(ready):
     assert [x['result'] for x in r.get_json()['results']] == [
         'updated', 'unchanged',
     ]
+
+
+def test_a_key_change_that_removes_and_sets_is_one_exec_per_router(ready):
+    client, fake = ready
+    for name in ('r1', 'r2'):
+        copy = {**json.loads(fake.acl[name][0]), '.id': '*D'}
+        fake.acl[name].insert(1, json.dumps(copy))
+    fake.events.clear()
+    r = post(
+        client, f'{RULE}/update',
+        {'id': rule_id(client, M1), 'action': 'reject'},
+    )
+    assert r.status_code == 200
+    assert [w[1].split(' ')[0].rsplit('/', 1)[1] for w in fake.writes] == [
+        'remove', 'set', 'remove', 'set',
+    ]
+    assert [n for e, n in fake.events if e == 'write'] == ['r1', 'r2']

@@ -1,5 +1,6 @@
 """Reorder and sync: preview, then apply with confirm."""
 import json
+import pathlib
 import sqlite3
 
 import pytest
@@ -660,3 +661,195 @@ def test_confirm_with_another_order_than_the_preview_is_409_stale(
     assert response.status_code == 409
     assert response.get_json()['error'] == 'stale'
     assert fake.writes == []
+
+
+@pytest.fixture
+def drifted(env):
+    """Master [allow M1, allow M2, reject-all]; each router needs remove,
+    set, move and two adds before one anchor."""
+    client, fake = env
+    lay_out(
+        fake, [
+            ALLOW_M1, ('allow2', M2, 'private', 'accept'),
+            ('allow3', M3, 'private', 'accept'), REJECT_ALL,
+        ],
+    )
+    assert post(client, '/api/master/import', {}).status_code == 200
+    for name, prefix in (('r1', '*1'), ('r2', '*2')):
+        fake.acl[name] = [
+            rule(f'{prefix}0', '02:00:00:00:00:09', comment='extra'),
+            rule(f'{prefix}1', '', 'private', 'reject', 'reject-all'),
+            rule(f'{prefix}2', M1, 'private', comment='old'),
+        ]
+    fake.writes.clear()
+    fake.events.clear()
+    return client, fake
+
+
+TARGET = ['allow', 'allow2', 'allow3', 'reject-all']
+VERBS = ['remove', 'set', 'move', 'add', 'add']
+
+
+def sync_preview(client):
+    return preview(client, SYNC, remove_extras=True)
+
+
+def sync_apply(client, state):
+    return apply(
+        client, SYNC, state, remove_extras=True, accept_verdict_changes=True,
+    )
+
+
+def write_execs(fake):
+    return [n for e, n in fake.events if e == 'write']
+
+
+def read_log():
+    return (pathlib.Path('logs') / 'patyk.log').read_text()
+
+
+def cached_ids(client, name):
+    cached = client.get('/api/acl', headers=AUTH).get_json()
+    return [r['id'] for r in cached if r['device'] == name]
+
+
+def router_ids(fake, name):
+    return [json.loads(r)['.id'] for r in fake.acl[name]]
+
+
+def test_a_plan_is_one_write_exec_per_router(drifted):
+    client, fake = drifted
+    body = sync_preview(client)
+    assert [op['op'] for op in body['devices'][0]['ops']] == VERBS
+    fake.events.clear()
+    response = sync_apply(client, body['state'])
+    assert response.status_code == 200
+    assert [r['verified'] for r in response.get_json()['results']] == [
+        True, True,
+    ]
+    assert write_execs(fake) == ['r1', 'r2']
+    assert [e for e in fake.events if e[1] == 'r1'] == [
+        ('read', 'r1'), ('write', 'r1'), ('read', 'r1'),
+    ]
+    assert device_comments(fake, 'r1') == TARGET
+    assert device_comments(fake, 'r2') == TARGET
+
+
+def test_a_router_without_ops_gets_no_write_exec(drifted):
+    client, fake = drifted
+    assert sync_apply(
+        client, sync_preview(client)['state'],
+    ).status_code == 200
+    fake.acl['r2'].pop(0)
+    state = sync_preview(client)['state']
+    fake.events.clear()
+    response = sync_apply(client, state)
+    assert response.status_code == 200
+    assert write_execs(fake) == ['r2']
+    assert response.get_json()['results'][0] == {
+        'device': 'r1', 'result': 'unchanged', 'verified': True,
+    }
+
+
+@pytest.mark.parametrize('name', ['r1', 'r2'])  # legacy, wifi
+@pytest.mark.parametrize(
+    'j, verb', [(1, 'remove'), (3, 'move'), (5, 'add')],
+)
+def test_a_failing_op_stops_that_router_only(drifted, name, j, verb):
+    client, fake = drifted
+    state = sync_preview(client)['state']
+    fake.fail_write_after = {name: j - 1}
+    response = sync_apply(client, state)
+    assert response.status_code == 502
+    results = {r['device']: r for r in response.get_json()['results']}
+    other = 'r2' if name == 'r1' else 'r1'
+    assert results[name] == {'device': name, 'error': 'router error'}
+    assert results[other]['verified'] is True
+    assert device_comments(fake, other) == TARGET
+    assert write_execs(fake) == ['r1', 'r2']
+    attempted = [c.split(' ')[0] for n, c in fake.writes if n == name]
+    assert [a.rsplit('/', 1)[1] for a in attempted] == VERBS[:j]
+    assert len(fake.acl[name]) == {1: 3, 3: 2, 5: 3}[j]
+    assert cached_ids(client, name) == router_ids(fake, name)
+    assert f'{name} - ' in read_log()
+    assert f'failed: op {j} of 5 failed: failure: boom' in read_log()
+
+
+@pytest.mark.parametrize('reread', [True, False])
+def test_a_dropped_session_is_not_resent_and_never_success(
+    drifted, monkeypatch, reread,
+):
+    client, fake = drifted
+    state = sync_preview(client)['state']
+    fake.drop_write_after = {'r2': 2}
+    write_on = fake.write_on
+
+    def write(dev, script):
+        if dev.name == 'r2' and not reread:
+            fake.down_on_read = {'r2'}
+        return write_on(dev, script)
+    monkeypatch.setattr(fake, 'write_on', write)
+    before = cached_ids(client, 'r2')
+    response = sync_apply(client, state)
+    assert response.status_code == 502
+    assert response.get_json()['results'][1] == {
+        'device': 'r2', 'error': 'router error',
+    }
+    assert write_execs(fake) == ['r1', 'r2']
+    assert len([1 for n, _ in fake.writes if n == 'r2']) == 2
+    assert 'connection lost, ops 1-5 of 5 may have been applied' in read_log()
+    failed = client.application.view_functions[
+        'candidate_allow'
+    ].__globals__['failed']
+    if reread:
+        assert cached_ids(client, 'r2') == router_ids(fake, 'r2') != before
+        assert 'r2' not in failed
+    else:
+        assert 'r2' in failed
+
+
+def test_router_output_is_cut_in_the_log_and_absent_from_the_response(
+    drifted, monkeypatch,
+):
+    client, fake = drifted
+    state = sync_preview(client)['state']
+    monkeypatch.setattr(fake, 'write_on', lambda dev, script: ['z' * 5000])
+    response = sync_apply(client, state)
+    assert response.status_code == 502
+    assert 'zz' not in response.get_data(as_text=True)
+    assert 'z' * 500 + '... (5000 chars)' in read_log()
+    assert 'z' * 501 not in read_log()
+
+
+def test_a_move_to_a_deleted_rule_is_silent_and_caught_by_the_reread(
+    env, monkeypatch,
+):
+    client, fake = env
+    lay_out(
+        fake, [
+            ('a', M1, '', 'accept'), ('b', M2, '', 'accept'),
+            ('c', M3, '', 'accept'),
+        ],
+    )
+    assert post(client, '/api/master/import', {}).status_code == 200
+    fake.acl['r2'] = [
+        rule('*B', M2, comment='b'), rule('*A', M1, comment='a'),
+    ]
+    body = preview(client, SYNC)
+    ops = body['devices'][1]['ops']
+    assert [op['op'] for op in ops] == ['move', 'add']
+    gone = ops[0]['cmd'].rsplit('=', 1)[1]
+    write_on = fake.write_on
+
+    def write(dev, script):
+        fake.acl[dev.name] = [
+            r for r in fake.acl[dev.name] if json.loads(r)['.id'] != gone
+        ]
+        return write_on(dev, script)
+    monkeypatch.setattr(fake, 'write_on', write)
+    response = apply(
+        client, SYNC, body['state'], accept_verdict_changes=True,
+    )
+    assert response.status_code == 502
+    assert response.get_json()['results'][1]['verified'] is False
+    assert 'c' in device_comments(fake, 'r2')  # the add after the move ran

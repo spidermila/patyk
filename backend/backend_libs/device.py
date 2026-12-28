@@ -1,6 +1,8 @@
+import itertools
 import json
 import pathlib
 from collections.abc import Callable
+from collections.abc import Sequence
 from datetime import datetime
 from datetime import timedelta
 
@@ -11,6 +13,7 @@ from backend_libs.logger import Logger
 
 SSH_TIMEOUT = 10
 CMD_TIMEOUT = 20
+MAX_SCRIPT = 60_000  # int: bytes of one exec line; routers refuse over 65535
 KNOWN_HOSTS = pathlib.Path('config/known_hosts')
 LOG_TIME_FORMAT = '%Y-%m-%d %H:%M:%S'
 
@@ -50,7 +53,9 @@ def excerpt(text: str) -> str:
 
 
 class RouterError(Exception):
-    pass
+    def __init__(self, message: str, output: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.output = output  # uncut: the router's lines of a failed exec
 
 
 class RouterUnreachable(RouterError):
@@ -255,7 +260,7 @@ class Device:
         self.port = port
         self.username = username
         self.logger = logger
-        # Called before every router write; raising aborts the write.
+        # Called once per execute, before the first exec; raising aborts it.
         self.before_write: Callable[[], None] | None = None
 
     @property
@@ -328,7 +333,7 @@ class Device:
         finally:
             client.close()
         if status != 0:
-            raise RouterError(excerpt(' '.join(out + err)))
+            raise RouterError(excerpt(' '.join(out + err)), out + err)
         return out + err
 
     def get_acl(self) -> list[dict]:
@@ -436,12 +441,38 @@ class Device:
         }
         return rules, entries, extra
 
-    def _write(self, cmd: str) -> None:
-        if self.before_write:
-            self.before_write()
-        out = self.run(cmd)
-        if any(line.strip() for line in out):
-            raise RouterError(' '.join(out))
+    def _write(self, part: list[str], done: int, total: int) -> None:
+        """Send one part; `done` ops of `total` were confirmed before it."""
+        want = [f'ok {done + i}' for i in range(1, len(part) + 1)]
+        try:
+            out, clean = self.run('; '.join(part)), True
+        except RouterUnreachable as e:
+            span = f'ops {done + 1}-{done + len(part)} of {total}'
+            what = (
+                f'connection lost, {span} may have been applied'
+                if e.reason == 'read_failed' else f'{span} not sent'
+            )
+            raise RouterUnreachable(f'{what}: {e}', e.reason) from e
+        except RouterError as e:
+            out, clean = list(e.output), False
+        out = [line.strip() for line in out if line.strip()]
+        # legacy CAPsMAN exits 0 on a failed command: only the markers prove
+        # success. A move to a missing destination is silent and passes here.
+        if clean and out == want:
+            return
+        good = sum(
+            1 for _ in itertools.takewhile(
+                lambda p: p[0] == p[1], zip(out, want),
+            )
+        )
+        k = min(done + good + 1, total)
+        other = ' '.join(line for line in out if line not in want)
+        if other:
+            raise RouterError(f'op {k} of {total} failed: {excerpt(other)}')
+        raise RouterError(
+            f'no confirmation of op {k} of {total}; it and later ops may '
+            'have been applied',
+        )
 
     def command(self, op: dict) -> str:
         """The RouterOS command for one op. Ids, mac, interface and action
@@ -470,47 +501,41 @@ class Device:
             cmd += f" place-before={validators.rule_id(op['before'])}"
         return cmd
 
-    def execute(self, op: dict) -> None:
-        self._write(self.command(op))
+    def execute(self, ops: list[dict]) -> None:
+        """Run the ops in one exec, split only above MAX_SCRIPT. All are
+        validated before anything is sent; the router stops at the first
+        failing command."""
+        steps = [
+            f'{self.command(op)}; :put "ok {k}"' for k, op in enumerate(ops, 1)
+        ]
+        if not steps:
+            return
+        parts: list[list[str]] = []
+        size = 0
+        for step in steps:
+            length = len(step.encode())
+            if parts and size + len('; ') + length <= MAX_SCRIPT:
+                parts[-1].append(step)
+                size += len('; ') + length
+            else:
+                parts.append([step])
+                size = length
+        if self.before_write:
+            self.before_write()
+        done = 0
+        for part in parts:
+            self._write(part, done, len(steps))
+            done += len(part)
 
     def set_disabled(self, rule_id: str, disabled: bool) -> None:
-        self._write(
-            self.command(
-                {'op': 'set', 'id': rule_id, 'fields': {'disabled': disabled}},
-            ),
-        )
-
-    def move_rule(self, rule_id: str, destination: str) -> None:
-        self._write(
-            self.command({'op': 'move', 'id': rule_id, 'before': destination}),
-        )
-
-    def remove_rule(self, rule_id: str) -> None:
-        self._write(self.command({'op': 'remove', 'id': rule_id}))
-
-    def add_rule(
-        self,
-        mac: str,
-        action: str,
-        comment: str,
-        place_before: str | None = None,
-        interface: str = '',
-        disabled: bool = False,
-    ) -> None:
-        rule = {
-            'mac': mac, 'interface': interface, 'action': action,
-            'comment': comment, 'disabled': disabled,
-        }
-        self._write(
-            self.command({'op': 'add', 'rule': rule, 'before': place_before}),
+        self.execute(
+            [{'op': 'set', 'id': rule_id, 'fields': {'disabled': disabled}}],
         )
 
     def update_rule(self, rule_id: str, fields: dict) -> None:
         """fields may hold mac, interface, action, comment, disabled
         (pre-validated)."""
-        self._write(
-            self.command({'op': 'set', 'id': rule_id, 'fields': fields}),
-        )
+        self.execute([{'op': 'set', 'id': rule_id, 'fields': fields}])
 
 
 def _args(fields: dict) -> str:

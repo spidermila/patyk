@@ -232,6 +232,7 @@ def test_a_stored_unusable_list_fails_one_device_of_a_rule_change(spaced):
     assert response.status_code == 502
     assert results['r1']['verified'] is True
     assert results['r2'] == {'device': 'r2', 'error': 'router error'}
+    assert ('write', 'r2') not in fake.events
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ from backend_libs.device import Device
 from backend_libs.device import ros_str
 from backend_libs.device import RouterError
 from backend_libs.logger import Logger
+from conftest import markers
 
 MAC = '02:00:00:00:00:01'
 
@@ -279,42 +280,54 @@ class FakeDevice(Device):
 
     def run(self, cmd):
         self.cmds.append(cmd)
-        return self.output
+        return markers(cmd) + self.output
+
+
+def add_op(action, comment, before=None):
+    rule = {
+        'mac': MAC, 'interface': '', 'action': action, 'comment': comment,
+        'disabled': False,
+    }
+    return {'op': 'add', 'rule': rule, 'before': before}
 
 
 def test_commands_capsman(tmp_path):
     d = FakeDevice(tmp_path, True)
     d.set_disabled('*5', True)
     d.set_disabled('*5', False)
-    d.add_rule(MAC, 'accept', 'phone "x"', '*7')
-    d.add_rule(MAC, 'reject', 'tablet')
+    d.execute(
+        [add_op('accept', 'phone "x"', '*7'), add_op('reject', 'tablet')],
+    )
     assert d.cmds == [
-        '/caps-man/access-list/set *5 disabled=yes',
-        '/caps-man/access-list/set *5 disabled=no',
+        '/caps-man/access-list/set *5 disabled=yes; :put "ok 1"',
+        '/caps-man/access-list/set *5 disabled=no; :put "ok 1"',
         '/caps-man/access-list/add mac-address=02:00:00:00:00:01 '
-        'action=accept comment="phone \\"x\\"" place-before=*7',
+        'action=accept comment="phone \\"x\\"" place-before=*7; :put "ok 1"; '
         '/caps-man/access-list/add mac-address=02:00:00:00:00:01 '
-        'action=reject comment="tablet"',
+        'action=reject comment="tablet"; :put "ok 2"',
     ]
 
 
 def test_move_command(tmp_path):
     d = FakeDevice(tmp_path, True)
-    d.move_rule('*2', '*1')
-    assert d.cmds == ['/caps-man/access-list/move *2 destination=*1']
+    d.execute([{'op': 'move', 'id': '*2', 'before': '*1'}])
+    assert d.cmds == [
+        '/caps-man/access-list/move *2 destination=*1; :put "ok 1"',
+    ]
 
 
 def test_update_command_sends_only_given_fields(tmp_path):
     d = FakeDevice(tmp_path, False)
     d.update_rule('*5', {'action': 'reject', 'comment': ''})
     assert d.cmds == [
-        '/interface/wifi/access-list/set *5 action=reject comment=""',
+        '/interface/wifi/access-list/set *5 action=reject comment=""; '
+        ':put "ok 1"',
     ]
 
 
 def test_non_empty_output_is_an_error(tmp_path):
     d = FakeDevice(tmp_path, True, ['no such item (4)'])
-    with pytest.raises(RouterError):
+    with pytest.raises(RouterError, match=r'op 1 of 1 failed: no such item'):
         d.set_disabled('*5', True)
 
 

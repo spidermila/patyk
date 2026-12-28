@@ -8,7 +8,7 @@ from backend_libs.device import RouterError
 from conftest import Fake
 from conftest import row
 
-DEV = SimpleNamespace(name='r1')
+DEV = SimpleNamespace(name='r1', capsman=True)
 PATH = '/caps-man/access-list'
 
 
@@ -55,19 +55,51 @@ def test_failed_write_leaves_rows_unchanged():
         f'{PATH}/set *FFFF disabled=yes',
         f'{PATH}/remove *FFFF',
         f'{PATH}/move *FFFF destination=*1',
-        f'{PATH}/move *1 destination=*FFFF',
         f'{PATH}/move *1 destination=*1',
     ],
 )
-def test_unknown_id_raises_the_router_error_and_changes_nothing(cmd):
+def test_unknown_id_prints_the_router_error_and_changes_nothing(cmd):
     f = Fake()
     before = list(f.acl['r1'])
     path = cmd.split(' ')[0]
+    error = f'no such item (4) ({path}; line 1)'
+    assert f.run_on(DEV, cmd) == [error]
     with pytest.raises(RouterError) as e:
-        f.run_on(DEV, cmd)
-    assert str(e.value) == f'no such item (4) ({path}; line 1)'
+        f.run_on(SimpleNamespace(name='r1', capsman=False), cmd)
+    assert (str(e.value), e.value.output) == (error, [error])
     assert f.acl['r1'] == before
     assert f.added == 0
+
+
+def test_a_script_stops_at_the_first_error_but_not_at_a_silent_move():
+    f = Fake()
+    out = f.run_on(
+        DEV, f'{PATH}/move *1 destination=*FFFF; :put "ok 1"; '
+        f'{PATH}/set *FFFF disabled=yes; :put "ok 2"; '
+        f'{PATH}/remove *1; :put "ok 3"',
+    )
+    assert out == ['ok 1', f'no such item (4) ({PATH}/set; line 1)']
+    assert rules(f)[0]['.id'] == '*1'
+    assert [c.split(' ')[0] for _, c in f.writes] == [
+        f'{PATH}/move', f'{PATH}/set',
+    ]
+    assert f.events == [('write', 'r1')]
+
+
+def test_a_line_over_the_limit_is_refused_and_nothing_runs():
+    f = Fake()
+    line = f'{PATH}/add action=reject comment="{"x" * 65535}"'
+    assert f.run_on(DEV, line) == ['max line length 65535 exceeded!']
+    assert f.writes == [] and len(rules(f)) == 1
+
+
+def test_a_dropped_session_keeps_the_ops_already_run():
+    f = Fake()
+    f.drop_write_after = {'r1': 1}
+    with pytest.raises(RouterError) as e:
+        f.run_on(DEV, f'{PATH}/remove *1; {PATH}/add action=reject')
+    assert e.value.reason == 'read_failed'
+    assert rules(f) == [] and len(f.writes) == 1
 
 
 def poll_script(path):

@@ -27,6 +27,14 @@ POOL = [
 CASES = 200
 
 
+def batched(fake, tmp_path):
+    device = Device(
+        Config(), 'r1', 'addr', True, 22, 'u', Logger(str(tmp_path)),
+    )
+    device.run = lambda cmd: fake.run_on(device, cmd)
+    return device
+
+
 def to_row(rule, rule_id):
     fields = {
         '.id': rule_id, 'action': rule['action'],
@@ -50,10 +58,8 @@ def pick(rng, size, with_duplicates):
 def test_plan_apply_replan_is_empty_and_order_equals_target(tmp_path):
     rng = random.Random(2024)
     fake = Fake()
-    device = Device(
-        Config(), 'r1', 'addr', True,
-        22, 'u', Logger(str(tmp_path)),
-    )
+    single = Fake()  # the same ops, applied one by one
+    device = batched(fake, tmp_path)
 
     def fetch():
         return [
@@ -82,8 +88,11 @@ def test_plan_apply_replan_is_empty_and_order_equals_target(tmp_path):
             )
             ops = sync.plan(current, target, remove_extra=True)
             seen_ops.update(op['op'] for op in ops)
+            single.acl['r1'] = list(fake.acl['r1'])
             for op in ops:
-                fake.apply('r1', device.command(op))
+                single.apply('r1', device.command(op))
+            device.execute(ops)
+            assert fake.acl['r1'] == single.acl['r1']
             result = fetch()
             assert sync.plan(result, target, remove_extra=True) == []
             assert [
@@ -103,20 +112,13 @@ def test_fix_all_leaves_only_extras_action_differs_and_master_findings(
 ):
     rng = random.Random(11)
     fake = Fake()
-    device = Device(
-        Config(), 'r1', 'addr', True,
-        22, 'u', Logger(str(tmp_path)),
-    )
+    device = batched(fake, tmp_path)
 
     def fetch():
         return [
             to_rule(json.loads(r), 'r1', n)
             for n, r in enumerate(fake.acl['r1'])
         ]
-
-    def run(ops):
-        for op in ops:
-            fake.apply('r1', device.command(op))
 
     def device_findings(master):
         return [
@@ -144,7 +146,7 @@ def test_fix_all_leaves_only_extras_action_differs_and_master_findings(
                 for r in fetch() if key_of(r) not in master_keys
             }
         before = extras()
-        run(ops_for('r1', fetch()))
+        device.execute(ops_for('r1', fetch()))
         assert extras() == before
         assert ops_for('r1', fetch()) == []
         left = sync.findings(master, {'r1': fetch()})
@@ -153,19 +155,19 @@ def test_fix_all_leaves_only_extras_action_differs_and_master_findings(
         )
         for f in left:
             if f['type'] == 'extra_on_device':
-                run(
+                device.execute(
                     sync.resolve(master, f, 'delete_from_device', 'x')[1](
                         'r1', fetch(),
                     ),
                 )
             if f['type'] == 'action_differs':
-                run(
+                device.execute(
                     sync.resolve(master, f, 'device_to_master', 'x')[1](
                         'r1', fetch(),
                     ),
                 )
         ops_for = sync.fix_all(master, device_findings(master))
-        run(ops_for('r1', fetch()))
+        device.execute(ops_for('r1', fetch()))
         assert device_findings(master) == []
         assert not [
             r for r in fetch() if key_of(r) not in {key_of(m) for m in master}

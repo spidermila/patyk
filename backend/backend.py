@@ -15,6 +15,7 @@ from backend_libs import insights
 from backend_libs import lastused
 from backend_libs import master
 from backend_libs import networks
+from backend_libs import routers
 from backend_libs import sightings
 from backend_libs import sync
 from backend_libs import validators
@@ -30,6 +31,7 @@ from backend_libs.device import Device
 from backend_libs.device import KNOWN_HOSTS
 from backend_libs.device import NET_KEYS
 from backend_libs.device import RouterError
+from backend_libs.device import RouterUnreachable
 from backend_libs.history import History
 from backend_libs.log import Logs
 from backend_libs.master import key_of
@@ -211,69 +213,73 @@ def clean_rule_use(name: str, rules: list[dict], now: datetime) -> None:
         )
 
 
-def refresh_all() -> None:
-    """One SSH exec per router for the ACL, the rejection log and the
-    insight sections."""
-    for d in devices:
-        asked = time.monotonic()
-        now = datetime.now()
-        since = {
-            'log': (store.get_setting(sightings.CURSOR) or {}).get(d.name),
-            'rej': None,
-        }
+def refresh_device(d: Device) -> None:
+    """One SSH exec: the ACL, the rejection log and the insight
+    sections."""
+    asked = time.monotonic()
+    now = datetime.now()
+    since = {
+        'log': (store.get_setting(sightings.CURSOR) or {}).get(d.name),
+        'rej': None,
+    }
+    try:
+        since['rej'] = lastused.rej_bound(store, d.name, now)
+    except Exception as e:
+        logger.log(
+            'error', d.name, f'last-used failed: {e!r}', stdout=True,
+        )
+    try:
+        rules, entries, extra = d.refresh(since)
+    except Exception as e:
+        failed.add(d.name)
+        net_failed.add(d.name)
+        leases_now[d.name] = None
+        logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
+        return
+    unread = any(extra[t] is None for t in NET_KEYS)
+    try:
+        if rules is None:
+            raise RouterError('the ACL section failed on the router')
+        validate_rules(rules)
+    except Exception as e:
+        failed.add(d.name)
+        unread = True
+        logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
+    else:
+        acl[d.name] = rules
+        failed.discard(d.name)
+        clean_rule_use(d.name, rules, now)
+    if unread:
+        net_failed.add(d.name)
+    else:
+        net_failed.discard(d.name)
+    absorb_insights(d, extra, asked)
+    if entries is None:
+        logger.log(
+            'error', d.name,
+            'log read failed: section failed on the router', stdout=True,
+        )
+    else:
+        logs.ingest(d.name, entries)
+    if (
+        entries is not None and d.name not in failed and
+        lists_read(d.name)
+    ):
         try:
-            since['rej'] = lastused.rej_bound(store, d.name, now)
+            lastused.refresh(
+                store, d.name, acl[d.name],
+                insights.interface_lists(net_rows.get(d.name, {})),
+                entries, now,
+            )
         except Exception as e:
             logger.log(
                 'error', d.name, f'last-used failed: {e!r}', stdout=True,
             )
-        try:
-            rules, entries, extra = d.refresh(since)
-        except Exception as e:
-            failed.add(d.name)
-            net_failed.add(d.name)
-            leases_now[d.name] = None
-            logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
-            continue
-        unread = any(extra[t] is None for t in NET_KEYS)
-        try:
-            if rules is None:
-                raise RouterError('the ACL section failed on the router')
-            validate_rules(rules)
-        except Exception as e:
-            failed.add(d.name)
-            unread = True
-            logger.log('error', d.name, f'refresh failed: {e}', stdout=True)
-        else:
-            acl[d.name] = rules
-            failed.discard(d.name)
-            clean_rule_use(d.name, rules, now)
-        if unread:
-            net_failed.add(d.name)
-        else:
-            net_failed.discard(d.name)
-        absorb_insights(d, extra, asked)
-        if entries is None:
-            logger.log(
-                'error', d.name,
-                'log read failed: section failed on the router', stdout=True,
-            )
-        else:
-            logs.ingest(d.name, entries)
-        if (
-            entries is not None and d.name not in failed and
-            lists_read(d.name)
-        ):
-            try:
-                lastused.refresh(
-                    store, d.name, acl[d.name],
-                    insights.interface_lists(net_rows.get(d.name, {})),
-                    entries, now,
-                )
-            except Exception as e:
-                logger.log(
-                    'error', d.name, f'last-used failed: {e!r}', stdout=True,
-                )
+
+
+def refresh_all() -> None:
+    for d in devices:
+        refresh_device(d)
     rebuild_candidates()
 
 
@@ -407,8 +413,14 @@ def ensure_snapshot() -> None:
     g.snapshotted = True
 
 
-for _d in devices:
-    _d.before_write = ensure_snapshot
+def put_devices(new: list[Device]) -> None:
+    """The only code that changes `devices`."""
+    for d in new:
+        d.before_write = ensure_snapshot
+    devices[:] = new  # in place: the poller holds this list object
+
+
+put_devices(list(devices))
 
 
 def fetch_missing() -> None:
@@ -438,6 +450,9 @@ def save_master(rules: list[dict], router_comments: bool = False) -> None:
 def locked(fn: Callable) -> Callable:
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        # a slow body read under the lock would yield to a second writer,
+        # whose acquire() then blocks the only OS thread for good
+        request.get_data()
         with write_lock:
             return fn(*args, **kwargs)
     return wrapper
@@ -495,6 +510,7 @@ def get_candidates():
 
 
 @app.route('/api/candidates/refresh', methods=['GET'])
+@locked
 def refresh_candidates():
     logger.log(
         'info',
@@ -567,6 +583,7 @@ def master_candidate(rules: list[dict], mac: str, action: str, comment: str):
 
 @locked
 def apply_mac_action(action: str):
+    require_devices()
     data = json_body()
     try:
         mac = validators.mac(data.get('mac'))
@@ -661,7 +678,8 @@ def candidate_allow():
 
 @app.route('/api/configuration', methods=['GET'])
 def get_configuration():
-    gl = cm.config_dict['global']
+    config = store.config_dict()
+    gl = config['global']
     return jsonify(
         {
             'global': {
@@ -669,16 +687,204 @@ def get_configuration():
                 'username': gl.get('username'),
                 'port': gl.get('port'),
             },
-            'devices': [
-                {
-                    'name': d['name'],
-                    'address': d['address'],
-                    'capsman': d['capsman'],
-                    'wifi': d['wifi'],
-                } for d in cm.config_dict['devices']
-            ],
+            'devices': [routers.view(d) for d in config['devices']],
         },
     )
+
+
+@app.errorhandler(routers.DeviceError)
+def device_error(e: routers.DeviceError):
+    body = {'success': False, 'error': e.error}
+    if e.field:
+        body['field'] = e.field
+    return jsonify(body), e.status
+
+
+def device_body(*keys: str) -> Callable:
+    """The body check of every device route, before any lock. Insisting on a
+    JSON content type is what blocks cross-origin posts."""
+    def wrap(fn: Callable) -> Callable:
+        @functools.wraps(fn)
+        def wrapper():
+            if not request.is_json:
+                raise routers.DeviceError(415, 'JSON body required')
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise routers.DeviceError(400, 'JSON object required')
+            unknown = sorted(data.keys() - set(keys))
+            if unknown:
+                raise routers.DeviceError(400, 'unknown field', unknown[0])
+            return fn(data)
+        return wrapper
+    return wrap
+
+
+def probe_device(row: dict) -> Device:
+    """A Device for a test: not in `devices`, so it can never write."""
+    d = cm.build({**row, 'name': row.get('name') or 'new device'})
+    if d is None:
+        raise routers.username_required()
+    return d
+
+
+def probe(d: Device) -> tuple[str, int]:
+    """(`ok`, rule count) or (why the ACL could not be read, 0). One SSH
+    session, no write. Only the category may reach a response."""
+    try:
+        rules = d.get_acl()
+        validate_rules(rules)
+    except Exception as e:
+        logger.log('error', d.name, f'test failed: {e!r}', stdout=True)
+        if isinstance(e, RouterUnreachable):
+            return e.reason, 0
+        known = isinstance(e, (RouterError, ValueError))
+        return 'read_failed' if known else 'error', 0
+    return 'ok', len(rules)
+
+
+def require_working(row: dict) -> None:
+    category, _ = probe(probe_device(row))
+    if category != 'ok':
+        raise routers.DeviceError(502, category)
+
+
+def move_caches(old: str, new: str | None) -> None:
+    """Move what memory holds under device `old` to `new`, or drop it."""
+    caches: tuple[dict, ...] = (
+        acl, net_rows, leases_now, logs.logs, poller.states, store.reg_read,
+    )
+    for cache in caches:
+        if old in cache:
+            value = cache.pop(old)
+            if new is not None:
+                cache[new] = value
+    for names in (failed, net_failed):
+        if old in names:
+            names.remove(old)
+            if new is not None:
+                names.add(new)
+    if new is None:
+        return
+    for row in [*acl.get(new, []), *(leases_now.get(new) or [])]:
+        row['device'] = new
+    if new in logs.logs:
+        logs.logs[new].device = new
+
+
+def change_devices(
+    write: Callable[[], None], old: str | None = None,
+    new: str | None = None, keep: bool = False,
+) -> None:
+    """Commit the DB change, then make `devices` match it. The device named
+    `old` gets a new object (or none); `keep` moves what memory holds about
+    it to `new` instead of dropping it."""
+    with store.lock:
+        with store.transaction():
+            write()
+            known = {d.name: d for d in devices if d.name != old}
+            fresh = [
+                known.get(r['name']) or cm.build(r)
+                for r in store.config_dict()['devices']
+            ]
+        if old is not None:
+            move_caches(old, new if keep else None)
+        put_devices([d for d in fresh if d])
+
+
+def device_named(name: str) -> Device:
+    return next(d for d in devices if d.name == name)
+
+
+@app.route('/api/devices/test', methods=['POST'])
+@device_body('device', 'address', 'port', 'username', 'type')
+def device_test(data: dict):
+    row = None
+    if 'device' in data:
+        row = routers.get(store, data['device'])
+        if row is None:
+            raise routers.DeviceError(404, 'device not found')
+    new = routers.check(store, history, data, row, ('address', 'type'))
+    category, count = probe(probe_device(new))
+    if category != 'ok':
+        return jsonify({'success': False, 'result': category})
+    return jsonify({'success': True, 'result': category, 'rules': count})
+
+
+@app.route('/api/devices', methods=['POST'])
+@device_body('name', 'address', 'port', 'username', 'type')
+@locked
+def device_add(data: dict):
+    row = routers.check(store, history, data, None)
+    require_working(row)
+    in_history = row['name'] in history.device_names()
+    try:
+        change_devices(lambda: routers.add(store, row))
+    except sqlite3.Error as e:
+        return storage_error('device add', e)
+    refresh_device(device_named(row['name']))
+    logger.log('info', 'backend', f"device added: {row['name']}", stdout=True)
+    after_write([])
+    return jsonify(
+        {
+            'success': True, 'device': routers.view(row),
+            'in_history': in_history,
+            'loaded': row['name'] not in net_failed,
+        },
+    )
+
+
+@app.route('/api/devices/update', methods=['POST'])
+@device_body('device', 'name', 'address', 'port', 'username', 'type')
+@locked
+def device_update(data: dict):
+    row = routers.get(store, data.get('device'))
+    if row is None:
+        raise routers.DeviceError(404, 'device not found')
+    new = routers.check(store, history, data, row)
+    old, name = row['name'], new['name']
+    loaded = True
+    if new != row:
+        # anything but the name changes how the router is reached or read
+        connection = {**routers.view(new), 'name': old} != routers.view(row)
+        if connection:
+            require_working(new)
+        try:
+            change_devices(
+                lambda: routers.update(store, history, old, new),
+                old, name, keep=not connection,
+            )
+        except sqlite3.Error as e:
+            return storage_error('device update', e)
+        if connection:
+            refresh_device(device_named(name))
+            loaded = name not in net_failed
+        what = f'changed: {name}' if name == old else (
+            f'renamed: {old} -> {name}'
+        )
+        logger.log('info', 'backend', f'device {what}', stdout=True)
+        after_write([])
+    return jsonify(
+        {'success': True, 'device': routers.view(new), 'loaded': loaded},
+    )
+
+
+@app.route('/api/devices/delete', methods=['POST'])
+@device_body('device', 'confirm')
+@locked
+def device_delete(data: dict):
+    if data.get('confirm') is not True:
+        raise routers.DeviceError(400, 'confirm must be true', 'confirm')
+    row = routers.get(store, data.get('device'))
+    if row is None:
+        raise routers.DeviceError(404, 'device not found')
+    name = row['name']
+    try:
+        change_devices(lambda: routers.remove(store, name), name)
+    except sqlite3.Error as e:
+        return storage_error('device delete', e)
+    logger.log('info', 'backend', f'device removed: {name}', stdout=True)
+    after_write([])
+    return jsonify({'success': True})
 
 
 @app.route('/api/acl', methods=['GET'])
@@ -897,6 +1103,11 @@ def master_body() -> dict:
     }
 
 
+def storage_error(what: str, e: sqlite3.Error):
+    logger.log('error', 'backend', f'{what} failed: {e!r}', stdout=True)
+    return jsonify({'success': False, 'error': 'storage error'}), 502
+
+
 def commit_master(rules: list[dict], router_comments: bool = False):
     """Validate and store the master with its snapshot; an error response,
     or None on success."""
@@ -909,11 +1120,7 @@ def commit_master(rules: list[dict], router_comments: bool = False):
     except RouterError:
         return router_error()
     except sqlite3.Error as e:
-        logger.log(
-            'error', 'backend',
-            f'master write failed: {e!r}', stdout=True,
-        )
-        return jsonify({'success': False, 'error': 'storage error'}), 502
+        return storage_error('master write', e)
     return None
 
 
@@ -930,8 +1137,17 @@ def import_preview() -> dict | None:
     )
 
 
+def require_devices() -> None:
+    """With no router there is nothing to read; an import would store an
+    empty master."""
+    if not devices:
+        raise routers.DeviceError(409, 'no_devices')
+
+
 @app.route('/api/master/import/preview', methods=['POST'])
+@locked
 def master_import_preview():
+    require_devices()
     preview = import_preview()
     if preview is None:
         return router_error()
@@ -941,6 +1157,7 @@ def master_import_preview():
 @app.route('/api/master/import', methods=['POST'])
 @locked
 def master_import():
+    require_devices()
     data = json_body()
     if master.load(store) is not None and data.get('replace') is not True:
         return jsonify(
@@ -1443,6 +1660,10 @@ def build_plan(
                 'flow': g.summary, 'target': new_master,
                 'remove_extras': opts['remove_extras'],
                 'names': sorted(opts['names']), 'devices': entries,
+                'configured': [
+                    [d.name, d.address, d.port, d.username, d.capsman]
+                    for d in devices
+                ],
             },
         ),
         'master_changes': ['master order changes'] if changed else [],
@@ -1867,12 +2088,13 @@ def network_write(what: str, change: Callable[[dict], dict | None]):
     extra response fields. A change that makes two master rules the same rule
     on a router (a twin pair there that was not) is refused with
     `makes_twin_rules` and rolled back whole."""
+    data = json_body()
     with write_lock:
         try:
             with store.transaction():
                 rules = master.load(store) or []
                 before = networks.lists(networks.load(store)[1])
-                extra = change(json_body())
+                extra = change(data)
                 after = networks.lists(networks.load(store)[1])
                 if networks.twin_pairs(rules, after) - networks.twin_pairs(
                     rules, before,
@@ -2026,6 +2248,7 @@ def get_history(snapshot_id):
 
 
 @app.route('/api/history/<snapshot_id>/diff', methods=['GET'])
+@locked
 def history_diff(snapshot_id):
     """Snapshot against the routers and the master as they are now."""
     snapshot, failure = snapshot_or_404(snapshot_id)
@@ -2099,6 +2322,8 @@ def history_rollback(snapshot_id):
     ]
     data['devices'] = [n for n in asked if n in usable]
     master_only = restore and old_master is not None and not data['devices']
+    if not master_only:
+        require_devices()
     opts, failure = plan_options(data, allow_empty=master_only)
     if failure is not None:
         return failure

@@ -173,7 +173,8 @@ export default {
   },
   methods: {
     key(item) {
-      return `${item.device}|${item.list}`.replace(/\W/g, '_');
+      // names may differ only in punctuation; keep them apart
+      return encodeURIComponent(`${item.device}|${item.list}`);
     },
     vlans(item) {
       return item.vlan_ids.length ? item.vlan_ids.join(', ') : 'none';

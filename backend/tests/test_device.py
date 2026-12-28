@@ -1,4 +1,5 @@
 import json
+import socket
 from datetime import datetime
 
 import paramiko
@@ -752,3 +753,121 @@ def test_the_poll_script_has_no_network_sections(tmp_path):
     d.poll()
     assert d.cmds[0].count('proplist=') == 1  # the lease section only
     assert 'vlan' not in d.cmds[0]
+
+
+def reason_of(tmp_path, port, key_file):
+    d = Device(
+        Config(private_key_file=str(key_file)), 'router-1', '127.0.0.1',
+        False, port, 'u', Logger(str(tmp_path)),
+    )
+    with pytest.raises(RouterUnreachable) as e:
+        d.run('x')
+    return e.value.reason
+
+
+@pytest.mark.parametrize('key', ['rsa', 'ecdsa'])
+def test_a_refused_key_is_auth_failed(
+    tmp_path, monkeypatch, keys, ssh_server, key,
+):
+    monkeypatch.chdir(tmp_path)
+    assert reason_of(tmp_path, ssh_server(), keys / key) == 'auth_failed'
+
+
+@pytest.mark.parametrize(
+    'key, reason', [
+        ('missing', 'error'), ('.', 'error'), ('broken', 'error'),
+        ('empty', 'error'), ('binary', 'error'),
+        ('locked_ed25519', 'error'), ('locked_rsa', 'error'),
+    ],
+)
+def test_an_unusable_key_file_is_an_error(
+    tmp_path, monkeypatch, keys, ssh_server, key, reason,
+):
+    monkeypatch.chdir(tmp_path)
+    assert reason_of(tmp_path, ssh_server(), keys / key) == reason
+
+
+@pytest.mark.parametrize(
+    'entry', [
+        '',  # unlisted host
+        '[127.0.0.1]:{port} {other}',  # listed with another key
+    ],
+)
+def test_a_host_key_that_does_not_match_is_host_key_rejected(
+    tmp_path, monkeypatch, keys, ssh_server, entry,
+):
+    monkeypatch.chdir(tmp_path)
+    port = ssh_server()
+    other = paramiko.ECDSAKey.generate()
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'config' / 'known_hosts').write_text(
+        entry.format(
+            port=port,
+            other=f'{other.get_name()} {other.get_base64()}',
+        ) + '\n',
+    )
+    assert reason_of(tmp_path, port, keys / 'rsa') == 'host_key_rejected'
+
+
+def test_a_closed_port_is_unreachable(tmp_path, monkeypatch, keys):
+    monkeypatch.chdir(tmp_path)
+    with socket.create_server(('127.0.0.1', 0)) as sock:
+        port = sock.getsockname()[1]
+    assert reason_of(tmp_path, port, keys / 'rsa') == 'unreachable'
+
+
+def test_a_peer_that_closes_in_the_handshake_is_unreachable(
+    tmp_path, monkeypatch, keys, ssh_server,
+):
+    monkeypatch.chdir(tmp_path)
+    assert reason_of(tmp_path, ssh_server(close=True), keys / 'rsa') == (
+        'unreachable'
+    )
+
+
+def test_eof_during_connect_is_unreachable(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise EOFError
+    monkeypatch.setattr(paramiko.SSHClient, 'connect', boom)
+    assert reason_of(tmp_path, 22, '') == 'unreachable'
+
+
+def test_an_authentication_error_is_auth_failed(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise paramiko.AuthenticationException
+    monkeypatch.setattr(paramiko.SSHClient, 'connect', boom)
+    assert reason_of(tmp_path, 22, '') == 'auth_failed'
+
+
+def test_a_failure_after_login_is_read_failed(tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise TimeoutError
+    monkeypatch.setattr(paramiko.SSHClient, 'connect', lambda *a, **k: None)
+    monkeypatch.setattr(paramiko.SSHClient, 'exec_command', boom)
+    assert reason_of(tmp_path, 22, '') == 'read_failed'
+
+
+@pytest.mark.parametrize('content', [b'\xff\xfe junk', None])
+def test_an_unreadable_known_hosts_is_an_error(tmp_path, monkeypatch, content):
+    monkeypatch.chdir(tmp_path)
+    hosts = tmp_path / 'config' / 'known_hosts'
+    hosts.parent.mkdir()
+    if content is None:
+        hosts.mkdir()
+    else:
+        hosts.write_bytes(content)
+    assert reason_of(tmp_path, 22, '') == 'error'
+
+
+def test_a_refused_login_without_a_key_file_is_auth_failed(
+    tmp_path, monkeypatch,
+):
+    def boom(client, *a, **k):
+        client._transport = type(
+            'T', (), {
+                'initial_kex_done': True, 'close': lambda s: None,
+            },
+        )()
+        raise paramiko.SSHException('x')
+    monkeypatch.setattr(paramiko.SSHClient, 'connect', boom)
+    assert reason_of(tmp_path, 22, '') == 'auth_failed'

@@ -2,6 +2,7 @@ import hashlib
 import json
 import pathlib
 import sqlite3
+from collections.abc import Iterator
 from collections.abc import Sequence
 from datetime import datetime
 from datetime import timezone
@@ -22,6 +23,14 @@ def summarize(devices: dict, master: dict | None) -> dict:
         },
         'master': None if master is None else len(master['rules']),
     }
+
+
+def digest_of(devices: dict, master: dict | None) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            {'devices': devices, 'master': master}, sort_keys=True,
+        ).encode(),
+    ).hexdigest()
 
 
 class History:
@@ -87,11 +96,7 @@ class History:
     ) -> str | None:
         """Store a snapshot, prune the oldest beyond the limit.
         Returns its id, or None if identical to the newest snapshot."""
-        digest = hashlib.sha256(
-            json.dumps(
-                {'devices': devices, 'master': master}, sort_keys=True,
-            ).encode(),
-        ).hexdigest()
+        digest = digest_of(devices, master)
         with self.store.transaction():
             newest = self.store.query(
                 'SELECT * FROM snapshots ORDER BY id DESC LIMIT 1',
@@ -138,6 +143,41 @@ class History:
                 },
             )
         return out
+
+    def _with_devices(self) -> Iterator[tuple[sqlite3.Row, dict]]:
+        """Every row whose devices can be read, with its parsed snapshot."""
+        for row in self.store.query('SELECT * FROM snapshots'):
+            snap = self._parse(row)
+            if snap is not None and isinstance(snap['devices'], dict):
+                yield row, snap
+
+    def device_names(self) -> set[str]:
+        return {
+            *snap['devices']
+            for _, snap in self._with_devices()
+        }
+
+    def rename_device(self, old: str, new: str) -> None:
+        """Rename a device key in every readable snapshot. The hash follows,
+        or a later device named `old` with the same rules would match the
+        newest snapshot and get none before its first write."""
+        def renamed(table: dict) -> dict:
+            return {new if k == old else k: v for k, v in table.items()}
+        with self.store.transaction():
+            for row, snap in self._with_devices():
+                summary = self._summary(row)
+                if old not in snap['devices'] or summary is None:
+                    continue
+                devices = renamed(snap['devices'])
+                summary['counts'] = renamed(summary['counts'])
+                self.store.execute(
+                    'UPDATE snapshots SET devices=?, summary=?, hash=? '
+                    'WHERE id=?', (
+                        json.dumps(devices, ensure_ascii=False),
+                        json.dumps(summary),
+                        digest_of(devices, snap['master']), row['id'],
+                    ),
+                )
 
     def mentioning(self, text: str, limit: int) -> Sequence[dict]:
         """The newest `limit` snapshots whose trigger contains `text`, as

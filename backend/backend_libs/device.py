@@ -55,7 +55,63 @@ class RouterError(Exception):
 
 class RouterUnreachable(RouterError):
     """The SSH exec itself failed, as opposed to the router rejecting or
-    garbling the script."""
+    garbling the script. `reason` says why, without any exception text."""
+
+    def __init__(self, message: str, reason: str = 'unreachable') -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+class HostKeyRejected(paramiko.SSHException):
+    pass
+
+
+class RejectUnknown(paramiko.MissingHostKeyPolicy):
+    """paramiko.RejectPolicy with an exception that can be told apart."""
+
+    def missing_host_key(self, client, hostname, key):
+        raise HostKeyRejected(f'Server {hostname!r} not found in known_hosts')
+
+
+def loadable_key(path: str) -> bool:
+    """Whether the key file holds a private key paramiko can read."""
+    for kind in (paramiko.RSAKey, paramiko.ECDSAKey, paramiko.Ed25519Key):
+        try:
+            kind.from_private_key_file(path)
+            return True
+        except Exception:  # the exception may hold the file's content
+            pass
+    return False
+
+
+def failure_reason(
+    e: Exception, client: paramiko.SSHClient, connected: bool,
+    key_file: str | None,
+) -> str:
+    """Why a session failed, first match wins."""
+    if connected:
+        return 'read_failed'
+    if isinstance(e, (HostKeyRejected, paramiko.BadHostKeyException)):
+        return 'host_key_rejected'
+    # a socket error leaves filename None; a key file error does not
+    if isinstance(e, OSError) and e.filename is not None:
+        return 'error'
+    # an AuthenticationException too, but the router never saw a key
+    if isinstance(e, paramiko.PasswordRequiredException):
+        return 'error'
+    if isinstance(e, paramiko.AuthenticationException):
+        return 'auth_failed'
+    # paramiko re-raises only the last key type's error, so a refused RSA or
+    # ECDSA key ends as SSHException('Invalid key'), as a corrupt file does
+    transport = client.get_transport()
+    if (
+        isinstance(e, paramiko.SSHException) and transport is not None
+        and transport.initial_kex_done
+    ):
+        return 'error' if key_file and not loadable_key(key_file) else (
+            'auth_failed'
+        )
+    return 'unreachable'
 
 
 def ros_str(s: str) -> str:
@@ -236,12 +292,13 @@ class Device:
         """Run one RouterOS command, return its output lines."""
         key_file = self.conf.private_key_file or None
         client = paramiko.SSHClient()
-        if KNOWN_HOSTS.exists():
-            client.load_host_keys(str(KNOWN_HOSTS))
-            client.set_missing_host_key_policy(paramiko.RejectPolicy())
-        else:
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        connected = False
         try:
+            if KNOWN_HOSTS.exists():
+                client.load_host_keys(str(KNOWN_HOSTS))
+                client.set_missing_host_key_policy(RejectUnknown())
+            else:
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
             client.connect(
                 hostname=self.address,
                 port=self.port,
@@ -252,12 +309,22 @@ class Device:
                 auth_timeout=SSH_TIMEOUT,
                 banner_timeout=SSH_TIMEOUT,
             )
+            connected = True
             _, stdout, stderr = client.exec_command(cmd, timeout=CMD_TIMEOUT)
             out = [decode_line(x) for x in stdout.read().splitlines()]
             err = [decode_line(x) for x in stderr.read().splitlines()]
             status = stdout.channel.recv_exit_status()
-        except (paramiko.SSHException, OSError) as e:
-            raise RouterUnreachable(f'router unreachable: {e!r}') from e
+        except (paramiko.SSHException, OSError, EOFError) as e:
+            raise RouterUnreachable(
+                f'router unreachable: {e!r}',
+                failure_reason(e, client, connected, key_file),
+            ) from e
+        except ValueError as e:
+            # a binary key or known_hosts file raises UnicodeDecodeError, whose
+            # repr is the whole file: keep the type name only, and no chain
+            raise RouterUnreachable(
+                f'SSH setup failed: {type(e).__name__}', 'error',
+            ) from None
         finally:
             client.close()
         if status != 0:

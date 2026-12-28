@@ -47,8 +47,8 @@
         </details>
       </div>
       <div class="d-flex gap-2 mt-2">
-        <button class="btn btn-primary confirm" :disabled="busy || blocked" @click="$emit('confirm', accepted)">Confirm</button>
-        <button class="btn btn-secondary cancel" @click="$emit('cancel')">Cancel</button>
+        <button class="btn btn-primary confirm" :disabled="busy || blocked" @click="$emit('confirm', accepted)">{{ confirmLabel }}</button>
+        <button class="btn btn-secondary cancel" :disabled="held" @click="$emit('cancel')">Cancel</button>
       </div>
     </div>
   </div>
@@ -67,6 +67,9 @@ export default {
     notice: { type: String, default: '' },
     busy: { type: Boolean, default: false },
     rules: { type: Array, default: () => [] },
+    confirmLabel: { type: String, default: 'Confirm' },
+    // the request cannot be called off: no Cancel or Escape while busy
+    holdWhileBusy: { type: Boolean, default: false },
   },
   emits: ['confirm', 'cancel'],
   data() {
@@ -91,8 +94,17 @@ export default {
       this.preview.devices.forEach(entry => (entry.verdict_changes || []).forEach(change => add(entry.device, change)));
       return [...rows.values()];
     },
+    held() {
+      return this.holdWhileBusy && this.busy;
+    },
     blocked() {
       return (this.rows.length > 0 && !this.accepted) || (this.notice !== '' && !this.reviewed);
+    },
+  },
+  watch: {
+    // both buttons are disabled now: keep the focus in the dialog
+    held(value) {
+      if (value) this.$refs.dialog.focus();
     },
   },
   mounted() {
@@ -106,7 +118,7 @@ export default {
   },
   methods: {
     onKey(event) {
-      if (event.key === 'Escape') this.$emit('cancel');
+      if (event.key === 'Escape' && !this.held) this.$emit('cancel');
       if (event.key === 'Tab') keepFocusInside(event, this.$refs.dialog);
     },
     ifaceLabel,

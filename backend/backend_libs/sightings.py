@@ -403,46 +403,65 @@ class Poller:
     def run_once(self) -> dict[str, str]:
         """Poll every device, ingest what each returned, and record the
         outcome per device: `ok`, `router error` or `partial: <sections>`.
-        A device that fails leaves its sessions and sightings untouched."""
-        results: dict[str, str] = {}
-        for d in self.devices:
+        A device that fails leaves its sessions and sightings untouched; one
+        that was removed or replaced meanwhile leaves nothing."""
+        results: dict[Device, str] = {}
+        for d in list(self.devices):
             try:
                 asked = time.monotonic()
                 cursor = (self.store.get_setting(CURSOR) or {}).get(d.name)
                 rows, failed = d.poll(cursor)
-                results[d.name] = 'ok' if not failed else (
+                status = 'ok' if not failed else (
                     'partial: ' + ', '.join(sorted(failed))
                 )
-                self.on_events(
-                    d.name, ingest(
-                        self.store, d.name,
-                        {
-                            t: None if t in failed else r
-                            for t, r in rows.items()
-                        },
-                        self.clock(), asked,
-                    ),
-                )
-                self.note(d.name, results[d.name], f'poll {results[d.name]}')
+                # a device change swaps the list under this lock
+                with self.store.lock:
+                    if d not in self.devices:
+                        continue
+                    results[d] = status
+                    self.on_events(
+                        d.name, ingest(
+                            self.store, d.name,
+                            {
+                                t: None if t in failed else r
+                                for t, r in rows.items()
+                            },
+                            self.clock(), asked,
+                        ),
+                    )
+                    self.note(d, status, f'poll {status}')
             except RouterError as e:
-                results[d.name] = 'router error'
-                self.note(d.name, results[d.name], f'poll failed: {e}')
+                results[d] = 'router error'
+                self.note(d, results[d], f'poll failed: {e}')
             except Exception as e:
-                results[d.name] = 'error'
-                self.note(d.name, results[d.name], f'poll crashed: {e!r}')
-        self.store.set_setting(
-            POLL_STATUS, {'time': fmt(self.clock()), 'devices': results},
-        )
-        return results
-
-    def note(self, name: str, status: str, message: str) -> None:
-        """Log a change of a device's poll status, not every poll."""
-        if status != self.states.get(name, 'ok'):
-            self.logger.log(
-                'error' if status != 'ok' else 'info', name,
-                message if status != 'ok' else 'poll ok again', stdout=True,
+                results[d] = 'error'
+                self.note(d, results[d], f'poll crashed: {e!r}')
+        with self.store.transaction():
+            last = (self.store.get_setting(POLL_STATUS) or {}).get(
+                'devices', {},
             )
-        self.states[name] = status
+            current = {
+                d.name: status for d in self.devices
+                if (status := results.get(d, last.get(d.name))) is not None
+            }
+            self.store.set_setting(
+                POLL_STATUS,
+                {'time': fmt(self.clock()), 'devices': current},
+            )
+        return current
+
+    def note(self, d: Device, status: str, message: str) -> None:
+        """Log a change of a device's poll status, not every poll."""
+        with self.store.lock:
+            if d not in self.devices:
+                return
+            if status != self.states.get(d.name, 'ok'):
+                self.logger.log(
+                    'error' if status != 'ok' else 'info', d.name,
+                    message if status != 'ok' else 'poll ok again',
+                    stdout=True,
+                )
+            self.states[d.name] = status
 
     def poll(self) -> None:
         self.running = True

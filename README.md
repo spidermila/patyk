@@ -66,6 +66,8 @@ entries are never removed. Editing each router by hand is slow and error-prone.
   such a pair, so link their networks on the Networks page first. The
   Refresh button on that page rereads the routers' network configuration;
   the periodic poll does not.
+- **Devices.** Add, edit and remove routers on the Configuration page, with a
+  connection test. Patyk never writes to a router while doing this.
 - **Authentication.** The web UI and API are protected by a password (HTTP
   Basic).
 - **Responsive UI.** Works on phones and desktops, with dark and light themes.
@@ -75,7 +77,8 @@ entries are never removed. Editing each router by hand is slow and error-prone.
 
 - RouterOS 7 with either the `wireless` package (legacy CAPsMAN) or the
   `wifi` package. Set `capsman: true` for the first and `wifi: true` for the
-  second per device in the config. If both are true, legacy CAPsMAN wins.
+  second per device in the config, or choose the type on the Configuration
+  page. If both are true, legacy CAPsMAN wins.
   Patyk uses `:serialize to=json`, so the release must have `:serialize`;
   check with `:put [:serialize to=json {a=1}]` in the router terminal.
 - SSH enabled (`/ip/service`, port 22 by default) and reachable from the host
@@ -136,6 +139,9 @@ ssh-keyscan -t ed25519 192.0.2.1 192.0.2.2 > config/known_hosts
 
 Check the fingerprints against the routers before trusting the file.
 
+With `known_hosts` present, add a new router's key before adding the router
+(`ssh-keyscan -p <port>` for a port other than 22); no restart is needed.
+
 ## Installation (Docker)
 
 Build the image from the repository root (it builds the frontend and the
@@ -160,7 +166,8 @@ $EDITOR patyk/config/config.yaml
 In `config.yaml`, set the router login (`username`, `private_key_file`,
 `port`) under `global` and list your routers under `devices` with `name`,
 `address`, and `capsman` or `wifi`. Each device can override `username` and
-`port`. See `backend/sample.yaml` for all options (`history_limit`,
+`port`. The first start needs at least one device; later ones are added on the
+Configuration page. See `backend/sample.yaml` for all options (`history_limit`,
 `poll_interval`, `password`).
 
 Run it:
@@ -191,10 +198,12 @@ one you set.
   `known_hosts` and the database `patyk.db` (master list, history, networks,
   sightings).
 - `config.yaml` is imported into `patyk.db` on the first start only. After
-  that the database is authoritative: devices and settings are edited in the
-  web UI (Configuration page). If `config.yaml` later differs from the
-  database, it is ignored and a warning is logged. Set
-  `PATYK_REIMPORT_CONFIG=1` for one start to import it again.
+  that the database is authoritative: devices are edited in the web UI
+  (Configuration page), global settings only in `config.yaml` followed by a
+  re-import. If `config.yaml` is changed later, it is ignored and a warning is
+  logged. Set `PATYK_REIMPORT_CONFIG=1` for one start to
+  import it again: a changed file replaces the whole device list and discards
+  changes made in the UI; other data of dropped devices stays.
 - A health check is available at `/healthcheck` (no password).
 - Logs are written to `/backend/logs`.
 
@@ -238,7 +247,8 @@ The repository has a `pre-commit` configuration (`.pre-commit-config.yaml`).
   sent in cleartext. Run Patyk only on a trusted LAN, or put it behind a
   reverse proxy that terminates TLS. Do not expose it to the internet.
 - Anyone who can log in can change the access lists of all configured
-  routers. Use a long password.
+  routers, and can add devices, which makes Patyk open SSH connections to any
+  host it can reach. Use a long password.
 - Protect the SSH private key (`chmod 600`, readable only by the user that
   owns the config directory) and give the router user only the policies it
   needs. Use `known_hosts` so a rogue host cannot impersonate a router.

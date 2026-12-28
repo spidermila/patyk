@@ -17,18 +17,25 @@
       </button>
     </nav>
   </header>
-  <main id="main" tabindex="-1" class="shell-main"><router-view /></main>
+  <main id="main" tabindex="-1" class="shell-main">
+    <div role="status">
+      <div v-if="routers.none && $route.path !== '/configuration'" class="alert alert-warning no-routers">
+        Patyk is not managing any router. Set one up on the <router-link to="/configuration">Configuration page</router-link>.
+      </div>
+    </div>
+    <router-view />
+  </main>
 </template>
 
 <script>
-import { loadNetworks } from '@/networks';
+import { loadNetworks, routers } from '@/networks';
 
 const THEME_KEY = 'patyk-theme'; // string; the same key the inline script in index.html reads
 
 export default {
   name: 'App',
   data() {
-    return { menuOpen: false, theme: document.documentElement.dataset.bsTheme || 'dark' };
+    return { menuOpen: false, routers, theme: document.documentElement.dataset.bsTheme || 'dark' };
   },
   methods: {
     closeMenu() {

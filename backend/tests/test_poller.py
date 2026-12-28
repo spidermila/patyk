@@ -456,3 +456,67 @@ def test_a_poll_is_stamped_before_the_router_is_asked(polled, monkeypatch):
         monkeypatch.setattr(d, 'poll', poll)
     polled.poller.run_once()
     assert seen[0][1] < asking[0]
+
+
+def only(mod, name):
+    return next(d for d in mod.devices if d.name == name)
+
+
+def during_poll(monkeypatch, device, change):
+    """Run `change` while the poll of `device` is in flight."""
+    real = device.poll
+
+    def poll(cursor):
+        try:
+            return real(cursor)
+        finally:
+            change()
+    monkeypatch.setattr(device, 'poll', poll)
+
+
+@pytest.mark.parametrize('failure', [False, True])
+def test_a_poll_of_a_device_removed_meanwhile_stores_nothing(
+    polled, monkeypatch, failure,
+):
+    r1, r2 = polled.devices
+    if failure:
+        polled.fake.poll_fail = {'r1'}
+    events: list[str] = []
+    monkeypatch.setattr(
+        polled.poller, 'on_events', lambda name, e: events.append(name),
+    )
+    during_poll(monkeypatch, r1, lambda: polled.put_devices([r2]))
+    assert polled.poller.run_once() == {'r2': 'ok'}
+    assert [s['device'] for s in sessions(polled)] == ['r2']
+    assert list(polled.store.get_setting('_poll_cursor') or {}) in ([], ['r2'])
+    assert 'r1' not in polled.poller.states
+    assert events == ['r2']
+
+
+def test_a_poll_of_a_replaced_device_does_not_set_the_new_ones_status(
+    polled, monkeypatch,
+):
+    polled.poller.run_once()
+    r1 = only(polled, 'r1')
+    again = polled.cm.build(polled.store.config_dict()['devices'][0])
+    polled.fake.poll_fail = {'r1'}
+    during_poll(
+        monkeypatch, r1,
+        lambda: polled.put_devices([again, only(polled, 'r2')]),
+    )
+    assert polled.poller.run_once() == {'r1': 'ok', 'r2': 'ok'}
+    assert polled.store.get_setting('_poll_status')['devices'] == {
+        'r1': 'ok', 'r2': 'ok',
+    }
+
+
+def test_a_device_added_during_a_poll_has_no_status_yet(polled, monkeypatch):
+    new = polled.cm.build(
+        {'name': 'r3', 'address': '192.0.2.3', 'capsman': True, 'wifi': False},
+    )
+    during_poll(
+        monkeypatch, only(polled, 'r1'),
+        lambda: polled.put_devices([*polled.devices[:2], new]),
+    )
+    assert polled.poller.run_once() == {'r1': 'ok', 'r2': 'ok'}
+    assert [n for n, _ in polled.fake.polls] == ['r1', 'r2']

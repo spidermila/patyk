@@ -467,3 +467,13 @@ describe('DiffLines', () => {
     expect(w.find('.same').exists()).toBe(false)
   })
 })
+
+describe('HistoryPage with no router', () => {
+  it('reads the rollback refusal out as a sentence', async () => {
+    const w = await mountPage()
+    axios.post.mockRejectedValueOnce({ response: { status: 409, data: { error: 'no_devices' } }, message: 'x' })
+    await w.findAll('.rollback')[1].trigger('click')
+    await flushPromises()
+    expect(w.find('.error').text()).toBe('Patyk is not managing any router; check the Configuration page.')
+  })
+})

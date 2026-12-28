@@ -4,8 +4,11 @@ import importlib.util
 import json
 import pathlib
 import re
+import socket
+import threading
 from datetime import datetime
 
+import paramiko
 import pytest
 from backend_libs import insights
 from backend_libs.device import Device
@@ -14,6 +17,9 @@ from backend_libs.device import NET_KEYS
 from backend_libs.device import RouterError
 from backend_libs.device import RouterUnreachable
 from backend_libs.store import Store
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 AUTH = {'Authorization': 'Basic ' + base64.b64encode(b'u:pw').decode()}
 MAC = '02:00:00:00:00:01'
@@ -346,3 +352,77 @@ def load_the_shipped_vendor_list_once(monkeypatch):
             OUI_CACHE.update(REAL_LOAD_OUI(path, logger))
         return OUI_CACHE
     monkeypatch.setattr(insights, 'load_oui', load)
+
+
+class Server(paramiko.ServerInterface):
+    def check_auth_publickey(self, username, key):
+        return paramiko.AUTH_FAILED
+
+
+def binary_key() -> bytes:
+    """A throwaway private key in DER, which paramiko cannot read."""
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        serialization.Encoding.DER,
+        serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption(),
+    )
+
+
+@pytest.fixture(scope='session')
+def keys(tmp_path_factory):
+    """Throwaway client key files."""
+    folder = tmp_path_factory.mktemp('keys')
+    paramiko.RSAKey.generate(2048).write_private_key_file(str(folder / 'rsa'))
+    paramiko.ECDSAKey.generate().write_private_key_file(str(folder / 'ecdsa'))
+    (folder / 'broken').write_text('not a key')
+    (folder / 'empty').write_text('')
+    (folder / 'binary').write_bytes(binary_key())
+    for name, key in (
+        ('locked_ed25519', ed25519.Ed25519PrivateKey.generate()),
+        ('locked_rsa', rsa.generate_private_key(65537, 2048)),
+    ):
+        (folder / name).write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.OpenSSH,
+                serialization.BestAvailableEncryption(b'secret'),
+            ),
+        )
+    return folder
+
+
+@pytest.fixture
+def ssh_server():
+    """A real paramiko server on loopback that refuses every login; `close`
+    drops the connection before the handshake."""
+    host_key = paramiko.ECDSAKey.generate()
+    transports: list[paramiko.Transport] = []
+    servers: list[socket.socket] = []
+
+    def start(close=False):
+        sock = socket.create_server(('127.0.0.1', 0))
+        servers.append(sock)
+
+        def serve():
+            while True:
+                try:
+                    conn, _ = sock.accept()
+                except OSError:
+                    return
+                if close:
+                    conn.recv(1)
+                    conn.close()
+                    continue
+                transport = paramiko.Transport(conn)
+                transports.append(transport)
+                transport.add_server_key(host_key)
+                transport.start_server(threading.Event(), Server())
+        threading.Thread(target=serve, daemon=True).start()
+        return sock.getsockname()[1]
+    yield start
+    for sock in servers:
+        sock.shutdown(socket.SHUT_RDWR)
+        sock.close()
+    for transport in transports:
+        transport.close()

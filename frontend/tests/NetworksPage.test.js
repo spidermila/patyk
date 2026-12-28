@@ -597,3 +597,19 @@ describe('NetworksPage link and tokens', () => {
     expect(two.find('.unknown-tokens').text()).toContain('edit or delete them')
   })
 })
+
+describe('NetworksPage router names that differ in punctuation', () => {
+  it('keeps their choices and ids apart', async () => {
+    const body = {
+      ...EMPTY,
+      devices: ['ap 1', 'ap-1'].map(name => ({ name, state: 'new', lists: [], unlisted: [] })),
+      proposals: ['ap 1', 'ap-1'].map(name => proposal(name, 'private', 'new', null)),
+      pending: 2,
+    }
+    const w = await mountPage(body)
+    const [first, second] = w.findAll('select.choice')
+    expect(first.attributes('id')).not.toBe(second.attributes('id'))
+    await first.setValue('ignore')
+    expect(second.element.value).toBe('')
+  })
+})

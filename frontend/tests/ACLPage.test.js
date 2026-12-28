@@ -6,7 +6,7 @@ import ACLPage from '@/ACLPage.vue'
 import MacCheck from '@/MacCheck.vue'
 import PlanDialog from '@/PlanDialog.vue'
 import RuleDetails from '@/RuleDetails.vue'
-import { names } from '@/networks'
+import { names, routers } from '@/networks'
 
 const RULES = [
   { id: 'm1', mac: 'AA:AA', interface: 'private', action: 'accept', comment: 'phone', disabled: false },
@@ -481,7 +481,7 @@ describe('ACLPage', () => {
       await w.find(button).trigger('click')
       await flushPromises()
       expect(axios.post.mock.calls).toEqual([[url, { dry_run: true }]])
-      expect(w.findComponent(PlanDialog).props()).toEqual({ preview: PREVIEW, title, notice: '', busy: false, rules: MASTER.rules })
+      expect(w.findComponent(PlanDialog).props()).toEqual({ confirmLabel: 'Confirm', holdWhileBusy: false, preview: PREVIEW, title, notice: '', busy: false, rules: MASTER.rules })
     })
 
     it('hides the buttons until the master is initialised', async () => {
@@ -1200,5 +1200,47 @@ describe('ACLPage networks', () => {
     await rows(w)[0].find('.remove').trigger('click')
     expect(ask).toHaveBeenCalledWith('Delete AA:AA on Guests (reject) from the master list and all routers?')
     ask.mockRestore()
+  })
+})
+
+describe('ACLPage without routers', () => {
+  const rule = { id: 'm1', mac: 'AA:AA', interface: 'private', action: 'accept', comment: 'phone', disabled: false }
+  const master = devices => ({ initialised: true, rules: [rule], devices, status: { m1: Object.fromEntries(devices.map(d => [d, { state: 'in_sync' }])) }, extra: {}, order_drift: {}, errors: {} })
+  const finding = { id: 'f1', type: 'contradiction', device: null, rule, description: 'x', options: [{ id: 'remove_from_master', label: 'Remove' }], default: null }
+
+  it('disables every plan, and follows master_update', async () => {
+    axios.get.mockImplementation(url => Promise.resolve({ data: url === '/api/master' ? master([]) : { findings: [finding], safe: 1 } }))
+    const w = mount(ACLPage, { global: { stubs: { RouterLink: RouterLinkStub, MacCheck: true } } })
+    await flushPromises()
+    const plans = () => ['.reorder', '.sync', '.fix-all', '.option'].map(s => w.find(s).element.disabled)
+    expect(plans()).toEqual([true, true, true, true])
+    const socket = io.mock.results.at(-1).value
+    socket.handlers.master_update(master(['router-1']))
+    await flushPromises()
+    expect(routers.none).toBe(false)
+    expect(plans()).toEqual([false, false, false, false])
+    socket.handlers.master_update(master([]))
+    await flushPromises()
+    expect(routers.none).toBe(true)
+  })
+
+  it('disables applying an order', async () => {
+    const two = { ...master([]), rules: [rule, { ...rule, id: 'm2', mac: 'BB:BB' }], status: { m1: {}, m2: {} } }
+    axios.get.mockImplementation(url => Promise.resolve({ data: url === '/api/master' ? two : { findings: [], safe: 0 } }))
+    const w = mount(ACLPage, { global: { stubs: { RouterLink: RouterLinkStub, MacCheck: true } } })
+    await flushPromises()
+    await w.find('.grip').trigger('keydown.down')
+    expect(w.find('.apply-order').element.disabled).toBe(true)
+    expect(w.find('.discard-order').element.disabled).toBe(false)
+  })
+})
+
+describe('ACLPage banner state', () => {
+  it('takes the router list from the loaded master', async () => {
+    routers.none = true
+    axios.get.mockImplementation(url => Promise.resolve({ data: url === '/api/master' ? { initialised: false, rules: [], devices: ['router-1'], status: {}, extra: {}, order_drift: {}, errors: {} } : { findings: [], safe: 0 } }))
+    mount(ACLPage, { global: { stubs: { RouterLink: RouterLinkStub, MacCheck: true } } })
+    await flushPromises()
+    expect(routers.none).toBe(false)
   })
 })

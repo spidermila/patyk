@@ -816,10 +816,77 @@ const PROBES = {
       await p.click('.history-table .view');
       await p.waitForSelector('.viewed .diff-lines .added');
       await p.evaluate(() => document.querySelectorAll('.viewed details').forEach(d => { d.open = true; }));
-      await p.waitForTimeout(150);
+      await p.waitForFunction(() => document.getAnimations().length === 0);
       const sw = await p.evaluate(sweepPage);
       check(sw.fails.length === 0 && sw.texts > 3, `${scheme} /history @${width} snapshot open: contrast sweep, ${sw.texts} text and ${sw.uis} UI pairs, worst ${sw.min.toFixed(2)}:1 ${sw.fails.slice(0, 4).join(' | ')}`);
       await p.screenshot({ path: path.join(OUT, `${scheme}-history-open-${name}.png`), fullPage: true });
+      await ctx.close();
+    }
+    for (const [name, width] of [['375', 375], ['1280', 1280]]) {
+      // a full page of 50 snapshots puts the viewed panel and the error far below the fold: they must be brought into view, clear of the sticky header
+      const ctx = await newCtx({ viewport: { width, height: 800 } });
+      const p = await ctx.newPage();
+      const rows = Array.from({ length: 50 }, (_, i) => ({ ...HISTORY[0], id: `id${i + 1}` }));
+      await p.route('**/api/**', r => {
+        const u = r.request().url().split('?')[0];
+        if (u.endsWith('/api/history')) return r.fulfill({ json: rows, headers: { 'x-total-count': '50' } });
+        if (u.includes('/api/history/id49')) return r.fulfill({ status: 404, json: { error: 'snapshot not found' } });
+        return r.fulfill(fixture(u.replace(/\/id\d+/, '/id1')));
+      });
+      await p.route('**/socket.io/**', r => r.abort());
+      await p.goto(url.replace('/ACL', '/history'));
+      await p.waitForSelector('.history-table tbody tr:nth-child(50)');
+      // smooth scrolling is on: wait until the page has stopped moving
+      const settle = page => (page || p).evaluate(() => new Promise(done => { let last = -1, still = 0; const tick = () => { still = scrollY === last ? still + 1 : 0; last = scrollY; still >= 5 ? done() : requestAnimationFrame(tick); }; tick(); }));
+      const seen = () => p.evaluate(() => {
+        const h = document.querySelector('.viewed h4');
+        const r = h.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight, focused: document.activeElement === h };
+      });
+      const ok = v => v.top >= v.header && v.bottom <= v.vh && v.focused;
+      for (const [label, index] of [['first', 0], ['last', 49]]) {
+        await p.locator('.history-table .view').nth(index).click();
+        await p.waitForSelector('.viewed h4');
+        await settle();
+        const v = await seen();
+        check(ok(v), `${scheme} /history @${width}: View on the ${label} of 50 rows brings the panel heading into view and focuses it (top ${v.top.toFixed(0)}, header bottom ${v.header.toFixed(0)}, viewport ${v.vh}, focused ${v.focused})`);
+      }
+      await p.locator('.history-table .view').nth(48).click();
+      await p.waitForSelector('.error');
+      await settle();
+      const e = await p.evaluate(() => { const r = document.querySelector('.error').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight }; });
+      check(e.top >= e.header && e.bottom <= e.vh, `${scheme} /history @${width}: a failed View on a low row brings the error into view (top ${e.top.toFixed(0)}, header bottom ${e.header.toFixed(0)}, viewport ${e.vh})`);
+      // a failed rollback from a low row: a failed apply (the list reload is slow, so the closing dialog's focus return runs while it is busy) and a failed re-preview inside the open dialog
+      for (const mode of ['apply', 're-preview', 'success']) {
+        const shown = mode === 'success' ? '.done' : '.error';
+        const q = await ctx.newPage();
+        let lists = 0, posts = 0;
+        await q.route('**/api/**', async r => {
+          const u = r.request().url().split('?')[0];
+          if (u.endsWith('/api/history')) {
+            if (++lists > 1) await new Promise(done => setTimeout(done, 400));
+            return r.fulfill({ json: rows, headers: { 'x-total-count': '50' } });
+          }
+          if (u.endsWith('/rollback')) {
+            if (++posts > 1) return r.fulfill(mode === 'success' ? { json: { success: true } } : { status: 502, json: { error: 'router error' } });
+            return r.fulfill({ json: { ...SYNC, state: 's1', warnings: [], master_changes: [], verdict_changes: [], devices: [{ device: 'ccr', ops: [{ cmd: '/x' }], verdict_changes: [] }, { device: 'ax3', ops: [{ cmd: '/y' }], verdict_changes: [] }] } });
+          }
+          return r.fulfill(fixture(u.replace(/\/id\d+/, '/id1')));
+        });
+        await q.route('**/socket.io/**', r => r.abort());
+        await q.goto(url.replace('/ACL', '/history'));
+        await q.waitForSelector('.history-table tbody tr:nth-child(50)');
+        await q.locator('.history-table .rollback').nth(48).click();
+        await q.waitForSelector('.plan-dialog .pick-device');
+        if (mode !== 're-preview') await q.click('.plan-dialog .confirm');
+        else await q.locator('.plan-dialog .pick-device').nth(0).click();
+        await q.waitForSelector(shown);
+        await q.waitForTimeout(1500);
+        await settle(q);
+        const f = await q.evaluate(sel => { const el = document.querySelector(sel); const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, header: document.querySelector('header').getBoundingClientRect().bottom, vh: innerHeight, hit: !!document.elementFromPoint(r.left + 20, (r.top + r.bottom) / 2)?.closest(sel), dialog: !!document.querySelector('.plan-dialog'), focused: document.activeElement === el }; }, shown);
+        check(f.top >= f.header && f.bottom <= f.vh && f.hit && !f.dialog && f.focused, `${scheme} /history @${width}: a ${mode === 'success' ? 'successful' : 'failed'} rollback ${mode} from a low row leaves the ${mode === 'success' ? 'message' : 'error'} in view, focused and not behind a dialog (top ${f.top.toFixed(0)}, header bottom ${f.header.toFixed(0)}, viewport ${f.vh}, visible ${f.hit}, dialog open ${f.dialog}, focused ${f.focused})`);
+        await q.close();
+      }
       await ctx.close();
     }
     for (const route of ['/', '/ACL', '/acl/raw']) {

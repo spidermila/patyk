@@ -3,8 +3,8 @@
     <div>
       <h1>History</h1>
       <p class="text-muted">The ACL of every router (and the master list) as it was just before each change.</p>
-      <div v-if="error" class="alert alert-danger error">{{ error }}</div>
-      <div v-if="done" class="alert alert-success done">{{ done }}</div>
+      <div v-if="error" ref="error" tabindex="-1" class="alert alert-danger error">{{ error }}</div>
+      <div v-if="done" ref="done" tabindex="-1" class="alert alert-success done">{{ done }}</div>
       <table class="table table-striped history-table table-stack">
         <thead><tr><th>Time</th><th>Change</th><th>Rules</th><th></th></tr></thead>
         <tbody>
@@ -24,13 +24,13 @@
         </tbody>
       </table>
       <div class="d-flex gap-2 mb-3">
-        <button class="btn btn-sm btn-secondary prev" :disabled="busy || offset === 0" @click="load(offset - PAGE)">Newer</button>
-        <button class="btn btn-sm btn-secondary next" :disabled="busy || offset + PAGE >= total" @click="load(offset + PAGE)">Older</button>
+        <button class="btn btn-sm btn-secondary prev" :disabled="busy || offset === 0" @click="error = ''; load(offset - PAGE)">Newer</button>
+        <button class="btn btn-sm btn-secondary next" :disabled="busy || offset + PAGE >= total" @click="error = ''; load(offset + PAGE)">Older</button>
         <span class="text-muted align-self-center range">{{ items.length ? offset + 1 : 0 }}&ndash;{{ offset + items.length }} of {{ total }}</span>
       </div>
 
       <div v-if="viewed" class="viewed mb-4">
-        <h4>{{ formatTime(viewed.time) }} &mdash; {{ viewed.trigger.summary }}</h4>
+        <h4 ref="heading" tabindex="-1">{{ formatTime(viewed.time) }} &mdash; {{ viewed.trigger.summary }}</h4>
         <h5>Compared with now</h5>
         <p v-if="viewed.master === null" class="text-muted no-master">This snapshot has no master list (it predates it).</p>
         <div v-for="entry in viewed.diff.devices" :key="entry.device" class="diff-device mb-2">
@@ -105,7 +105,8 @@ export default {
           this.total = Number(response.headers['x-total-count']);
           this.offset = offset;
         })
-        .catch(error => { this.error = errorText(error); })
+        // a failed reload after a failed apply must not hide which routers were not rolled back
+        .catch(error => this.error || this.showError(error))
         .finally(() => { this.busy = false; });
     },
 
@@ -113,9 +114,30 @@ export default {
       this.busy = true;
       this.error = '';
       return Promise.all([axios.get(`/api/history/${item.id}`), axios.get(`/api/history/${item.id}/diff`)])
-        .then(([snapshot, diff]) => { this.viewed = { ...snapshot.data, diff: diff.data }; })
-        .catch(error => { this.error = errorText(error); })
+        .then(([snapshot, diff]) => {
+          this.viewed = { ...snapshot.data, diff: diff.data };
+          return this.$nextTick(() => {
+            // the page may have been left while the snapshot loaded
+            this.$refs.heading?.scrollIntoView({ block: 'start' });
+            this.$refs.heading?.focus({ preventScroll: true });
+          });
+        })
+        .catch(error => this.showError(error))
         .finally(() => { this.busy = false; });
+    },
+
+    // the error sits above the table: a failure after a click on a low row would otherwise go unseen.
+    // Focus it too: a closing dialog would otherwise refocus its opener and scroll back to the low row
+    showError(error) {
+      this.error = errorText(error);
+      return this.reveal('error');
+    },
+
+    reveal(name) {
+      return this.$nextTick(() => {
+        this.$refs[name]?.scrollIntoView({ block: 'nearest' });
+        this.$refs[name]?.focus({ preventScroll: true });
+      });
     },
 
     openRollback(item) {
@@ -145,7 +167,11 @@ export default {
           const choices = fresh.choices || names;
           this.plan = { id, title, choices, devices: fresh.devices || [...names], hasMaster, restoreMaster, preview: response.data };
         })
-        .catch(error => { this.error = errorText(error); })
+        .catch(error => {
+          // an error behind the open dialog would go unseen
+          this.plan = null;
+          return this.showError(error);
+        })
         .finally(() => { this.busy = false; });
     },
 
@@ -160,6 +186,7 @@ export default {
           this.plan = null;
           this.viewed = null;
           this.done = 'Rolled back.';
+          this.reveal('done');
           return this.load(0);
         })
         .catch(error => {
@@ -169,7 +196,7 @@ export default {
             return;
           }
           this.plan = null;
-          this.error = errorText(error);
+          this.showError(error);
           return this.load(0);
         })
         .finally(() => { this.busy = false; });
@@ -177,3 +204,10 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+/* keep a scrolled-to heading, error or message clear of the sticky app header */
+.viewed h4, .error, .done {
+  scroll-margin-top: 6rem;
+}
+</style>

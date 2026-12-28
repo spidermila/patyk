@@ -255,8 +255,6 @@ The repository has a `pre-commit` configuration (`.pre-commit-config.yaml`).
 - Writes are serialised by one global lock, and the router is read over a new
   SSH session for each operation. This suits a handful of routers.
 - One shared password; no per-user accounts or roles.
-- Viewing a snapshot's diff from the History page has a known issue in this
-  release.
 
 ## License
 

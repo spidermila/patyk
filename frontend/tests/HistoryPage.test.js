@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import axios from 'axios'
 import HistoryPage from '@/HistoryPage.vue'
@@ -34,9 +34,9 @@ function serve(items = [S1, S2], total = items.length) {
   })
 }
 
-async function mountPage(items, total) {
+async function mountPage(items, total, attach = false) {
   serve(items, total)
-  const w = mount(HistoryPage, { global: { stubs: { RouterLink: RouterLinkStub }, components: {} } })
+  const w = mount(HistoryPage, { attachTo: attach ? document.body : undefined, global: { stubs: { RouterLink: RouterLinkStub }, components: {} } })
   await flushPromises()
   return w
 }
@@ -97,8 +97,10 @@ describe('HistoryPage list', () => {
 })
 
 describe('HistoryPage view', () => {
+  beforeEach(() => Element.prototype.scrollIntoView.mockClear())
+
   async function view(items) {
-    const w = await mountPage(items)
+    const w = await mountPage(items, undefined, true)
     await w.find('.view').trigger('click')
     await flushPromises()
     return w
@@ -125,6 +127,22 @@ describe('HistoryPage view', () => {
     expect(w.find('.viewed h4').text()).toContain(shown(S1.time))
   })
 
+  it('scrolls the heading of the panel into view and focuses it, also when another snapshot is viewed', async () => {
+    const w = await view()
+    const heading = () => w.find('.viewed h4').element
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([heading()])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    expect(heading().getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(heading())
+    document.activeElement.blur()
+    await w.findAll('.view')[1].trigger('click')
+    await flushPromises()
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2)
+    expect(Element.prototype.scrollIntoView.mock.contexts[1]).toBe(heading())
+    expect(document.activeElement).toBe(heading())
+    w.unmount()
+  })
+
   it('says when the snapshot has no master', async () => {
     axios.get.mockImplementation(url => Promise.resolve(
       url === '/api/history' ? { data: [S2], headers: { 'x-total-count': '1' } }
@@ -139,18 +157,88 @@ describe('HistoryPage view', () => {
     expect(w.find('.snapshot-master').exists()).toBe(false)
   })
 
-  it('shows a failed view as an error', async () => {
+  it('leaving the page while a snapshot loads is harmless', async () => {
     const w = await mountPage()
+    const loading = w.vm.view(S1)
+    w.unmount()
+    await expect(loading).resolves.toBeUndefined()
+  })
+
+  it('leaving the page while a view fails is harmless', async () => {
+    const w = await mountPage()
+    axios.get.mockRejectedValueOnce({ response: { data: { error: 'late' } } })
+    const loading = w.vm.view(S1)
+    w.unmount()
+    await expect(loading).resolves.toBeUndefined()
+  })
+
+  it('shows a failed Older/Newer load as an error in view and focused', async () => {
+    const w = await mountPage([S1], 120, true)
+    axios.get.mockRejectedValueOnce({ response: { data: { error: 'list failed' } } })
+    await w.find('.next').trigger('click')
+    await flushPromises()
+    expect(text(w, '.error')).toBe('list failed')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
+    expect(document.activeElement).toBe(w.find('.error').element)
+    w.unmount()
+  })
+
+  it('a good Older/Newer load clears the error of an earlier failed one', async () => {
+    const w = await mountPage([S1], 120)
+    axios.get.mockRejectedValueOnce({ response: { data: { error: 'list failed' } } })
+    await w.find('.next').trigger('click')
+    await flushPromises()
+    expect(w.find('.error').exists()).toBe(true)
+    await w.find('.next').trigger('click')
+    await flushPromises()
+    expect(w.find('.error').exists()).toBe(false)
+  })
+
+  it('a good Newer load clears the error of an earlier failed one', async () => {
+    const w = await mountPage([S1], 120)
+    await w.find('.next').trigger('click')
+    await flushPromises()
+    axios.get.mockRejectedValueOnce({ response: { data: { error: 'list failed' } } })
+    await w.find('.prev').trigger('click')
+    await flushPromises()
+    expect(w.find('.error').exists()).toBe(true)
+    await w.find('.prev').trigger('click')
+    await flushPromises()
+    expect(w.find('.error').exists()).toBe(false)
+  })
+
+  it('a failed Older/Newer load twice shows the error again', async () => {
+    const w = await mountPage([S1], 120, true)
+    axios.get.mockRejectedValue({ response: { data: { error: 'list failed' } } })
+    await w.find('.next').trigger('click')
+    await flushPromises()
+    document.activeElement.blur()
+    Element.prototype.scrollIntoView.mockClear()
+    await w.find('.next').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.find('.error').element)
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+
+  it('shows a failed view as an error', async () => {
+    const w = await mountPage(undefined, undefined, true)
     axios.get.mockRejectedValueOnce({ response: { data: { error: 'snapshot not found' } } })
     await w.find('.view').trigger('click')
     await flushPromises()
+    expect(document.activeElement).toBe(w.find('.error').element)
     expect(text(w, '.error')).toBe('snapshot not found')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    w.unmount()
   })
 })
 
 describe('HistoryPage rollback', () => {
-  async function open(preview = PREVIEW, item = 0, items) {
-    const w = await mountPage(items)
+  beforeEach(() => Element.prototype.scrollIntoView.mockClear())
+
+  async function open(preview = PREVIEW, item = 0, items, attach = false) {
+    const w = await mountPage(items, undefined, attach)
     axios.post.mockResolvedValueOnce({ data: preview })
     await w.findAll('.rollback')[item].trigger('click')
     await flushPromises()
@@ -223,6 +311,7 @@ describe('HistoryPage rollback', () => {
     await w.find('.rollback').trigger('click')
     await flushPromises()
     expect(text(w, '.error')).toBe('snapshot not found')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
     expect(w.findComponent(PlanDialog).exists()).toBe(false)
   })
 
@@ -266,15 +355,60 @@ describe('HistoryPage rollback', () => {
     expect(w.find('.error').exists()).toBe(false)
   })
 
-  it('a failed apply closes the dialog, names the routers and reloads', async () => {
-    const w = await open()
+  it('a failed re-preview closes the dialog so the error is not behind it, and focuses the error', async () => {
+    const w = await open(PREVIEW2, 1, undefined, true)
+    axios.post.mockRejectedValueOnce({ response: { data: { error: 'router error' } } })
+    await w.findAll('.pick-device')[1].setValue(false)
+    await flushPromises()
+    expect(w.findComponent(PlanDialog).exists()).toBe(false)
+    expect(text(w, '.error')).toBe('router error')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
+    expect(document.activeElement).toBe(w.find('.error').element)
+    w.unmount()
+  })
+
+  it('a failed apply closes the dialog, names the routers, reloads and leaves the focus on the error', async () => {
+    const w = await open(PREVIEW, 0, undefined, true)
     axios.post.mockRejectedValueOnce({ response: { data: { error: 'router error', results: [{ device: 'r1', error: 'router error' }] } } })
     axios.get.mockClear()
     w.findComponent(PlanDialog).vm.$emit('confirm', false)
     await flushPromises()
     expect(w.findComponent(PlanDialog).exists()).toBe(false)
     expect(text(w, '.error')).toContain('r1 (router error)')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.error').element])
     expect(axios.get).toHaveBeenCalledWith('/api/history', { params: { limit: 50, offset: 0 } })
+    expect(document.activeElement).toBe(w.find('.error').element)
+    w.unmount()
+  })
+
+  it('a successful apply brings the message into view and focuses it', async () => {
+    const w = await open(PREVIEW, 0, undefined, true)
+    axios.post.mockResolvedValueOnce({ data: { success: true } })
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    expect(text(w, '.done')).toBe('Rolled back.')
+    expect(Element.prototype.scrollIntoView.mock.contexts).toEqual([w.find('.done').element])
+    expect(document.activeElement).toBe(w.find('.done').element)
+    w.unmount()
+  })
+
+  it('a failed reload after a failed apply keeps the apply error', async () => {
+    const w = await open()
+    axios.post.mockRejectedValueOnce({ response: { data: { error: 'router error', results: [{ device: 'r1', error: 'router error' }] } } })
+    axios.get.mockRejectedValueOnce({ response: { data: { error: 'list failed' } } })
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    expect(text(w, '.error')).toContain('r1 (router error)')
+    expect(text(w, '.error')).not.toContain('list failed')
+  })
+
+  it('a failed reload after a successful apply shows its error', async () => {
+    const w = await open()
+    axios.post.mockResolvedValueOnce({ data: { success: true } })
+    axios.get.mockRejectedValueOnce({ response: { data: { error: 'list failed' } } })
+    w.findComponent(PlanDialog).vm.$emit('confirm', false)
+    await flushPromises()
+    expect(text(w, '.error')).toBe('list failed')
   })
 
   it('clears an earlier success message when a new preview is requested', async () => {

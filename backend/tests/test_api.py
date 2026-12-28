@@ -543,3 +543,32 @@ def test_allow_without_a_master_adds_an_enabled_rule(env):
     ]
     assert len(added) == 2
     assert not any('disabled' in row for row in added)
+
+
+@pytest.mark.parametrize('reread', [True, False])
+@pytest.mark.parametrize(
+    'url, extra, field, value', [
+        ('/api/acl/disable', {}, 'disabled', 'true'),
+        ('/api/acl/enable', {}, 'disabled', 'false'),
+        ('/api/acl/rule/update', {'comment': 'new'}, 'comment', 'new'),
+    ],
+)
+def test_a_failed_acl_page_write_is_reread(
+    env, url, extra, field, value, reread,
+):
+    client, fake = env
+    fake.drop_write_after = {'r1': 1}  # applied, never confirmed
+    fake.down_on_read_after_write = not reread
+    r = post(client, url, {'device': 'r1', 'id': '*1', **extra})
+    assert r.status_code == 502
+    assert r.get_json() == {'success': False, 'error': 'router error'}
+    assert json.loads(fake.acl['r1'][0])[field] == value
+    assert fake.events[-1][0] == ('read' if reread else 'write')
+    if reread:
+        cached = client.get('/api/acl', headers=AUTH).get_json()[0]
+        assert cached[field] == (
+            value == 'true' if field == 'disabled'
+            else value
+        )
+    errors = client.get('/api/master', headers=AUTH).get_json()['errors']
+    assert ('r1' in errors) is not reread

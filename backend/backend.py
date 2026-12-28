@@ -937,6 +937,7 @@ def set_disabled(disabled: bool):
         d.set_disabled(rule['id'], disabled)
     except RouterError as e:
         logger.log('error', d.name, f"set id={rule['id']} failed: {e}")
+        after_write([d])
         return router_error()
     logger.log(
         'info', d.name, f"disabled={disabled} id={rule['id']} -> ok",
@@ -987,6 +988,7 @@ def update_rule():
             d.update_rule(rule['id'], fields)
         except RouterError as e:
             logger.log('error', d.name, f"edit id={rule['id']} failed: {e}")
+            after_write([d])
             return router_error()
         logger.log('info', d.name, f"edit id={rule['id']} {fields} -> ok")
         after_write([d])

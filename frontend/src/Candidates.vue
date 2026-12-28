@@ -107,6 +107,7 @@ export default {
       });
     axios.get('/api/master')
       .then(response => {
+        noteDevices(response.data.devices);
         this.masterInitialised = response.data.initialised;
       })
       .catch(error => {

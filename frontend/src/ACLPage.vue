@@ -239,7 +239,6 @@ export default {
     this.loadFindings();
     this.socket = io();
     this.socket.on('master_update', (data) => {
-      noteDevices(data.devices);
       this.setMaster(data);
       this.loadFindings();
     });
@@ -250,6 +249,7 @@ export default {
   },
   methods: {
     setMaster(data) {
+      noteDevices(data.devices);
       this.master = data;
       const present = new Set(data.rules.map(rule => 'master|' + rule.id));
       this.matched = new Set([...this.matched].filter(key => present.has(key)));

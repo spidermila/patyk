@@ -96,6 +96,9 @@ def failure_reason(
     # a socket error leaves filename None; a key file error does not
     if isinstance(e, OSError) and e.filename is not None:
         return 'error'
+    # an AuthenticationException too, but the router never saw a key
+    if isinstance(e, paramiko.PasswordRequiredException):
+        return 'error'
     if isinstance(e, paramiko.AuthenticationException):
         return 'auth_failed'
     # paramiko re-raises only the last key type's error, so a refused RSA or

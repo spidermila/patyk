@@ -89,7 +89,10 @@ export default {
   methods: {
     load() {
       axios.get('/api/master')
-        .then(response => { this.initialised = response.data.initialised; })
+        .then(response => {
+          noteDevices(response.data.devices);
+          this.initialised = response.data.initialised;
+        })
         .catch(error => { this.error = errorText(error); });
       axios.post('/api/master/import/preview')
         .then(response => {

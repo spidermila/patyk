@@ -2322,6 +2322,8 @@ def history_rollback(snapshot_id):
     ]
     data['devices'] = [n for n in asked if n in usable]
     master_only = restore and old_master is not None and not data['devices']
+    if not master_only:
+        require_devices()
     opts, failure = plan_options(data, allow_empty=master_only)
     if failure is not None:
         return failure

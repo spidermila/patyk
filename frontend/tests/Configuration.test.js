@@ -9,7 +9,7 @@ enableAutoUnmount(afterEach)
 const R1 = { name: 'router-1', address: '192.0.2.1', port: null, username: null, type: 'capsman' }
 const R2 = { name: 'router-2', address: '192.0.2.2', port: 2222, username: 'patyk', type: 'wifi' }
 const GLOBAL = { log_dir: '/logs', username: 'admin', port: 8022 }
-const CONTACTING = 'Contacting the router. This can take up to a minute.'
+const CONTACTING = 'Checking the values. Contacting the router can take up to a minute.'
 const NETWORKS = { networks: [], devices: [] }
 
 let config // what GET /api/configuration answers: a body, or an Error
@@ -402,7 +402,7 @@ describe('Configuration removal', () => {
     expect(focused()).toBe(w.findAll('.remove')[0].element)
   })
 
-  it('removes with confirm, ignores a cancel while busy and reports it', async () => {
+  it('removes with confirm, holds the dialog while busy and reports it', async () => {
     const w = await mountPage()
     await openEdit(w, 0)
     await openRemove(w)
@@ -410,7 +410,11 @@ describe('Configuration removal', () => {
     axios.post.mockReturnValueOnce(new Promise(resolve => { done = resolve }))
     await w.find('.plan-dialog .confirm').trigger('click')
     expect(w.find('.plan-dialog .confirm').element.disabled).toBe(true)
-    await w.find('.plan-dialog .cancel').trigger('click')
+    expect(w.find('.plan-dialog .confirm').text()).toBe('Removing…')
+    expect(w.find('.plan-dialog .cancel').element.disabled).toBe(true)
+    expect(status(w)).toBe('Removing…')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
     expect(dialog(w).exists()).toBe(true)
     config = { global: GLOBAL, devices: [R2] }
     done({ data: { success: true } })
@@ -463,5 +467,48 @@ describe('Configuration removal', () => {
     done({ data: { success: true } })
     await flushPromises()
     expect(document.querySelector('.configuration-page')).toBeNull()
+  })
+})
+
+describe('Configuration edit sends only what was changed', () => {
+  it.each([
+    [{}, {}],
+    [{ name: 'router-9' }, { name: 'router-9' }],
+    [{ port: '' }, { port: null }],
+    [{ username: '' }, { username: null }],
+    [{ port: '23', type: 'capsman' }, { port: 23, type: 'capsman' }],
+    [{ address: '192.0.2.9' }, { address: '192.0.2.9' }],
+    [{ port: '2222' }, {}],
+  ])('%o', async (values, sent) => {
+    const w = await mountPage()
+    await openEdit(w, 1)
+    await fill(w, values)
+    saved('router-2')
+    await save(w)
+    expect(axios.post.mock.calls[0]).toStrictEqual(['/api/devices/update', { ...sent, device: 'router-2' }])
+  })
+
+  it('does not send a legacy empty value that was not touched', async () => {
+    config = { global: GLOBAL, devices: [{ ...R2, username: '' }] }
+    const w = await mountPage()
+    await openEdit(w, 0)
+    await fill(w, { name: 'router-9' })
+    saved('router-9')
+    await save(w)
+    expect(axios.post.mock.calls[0][1]).toStrictEqual({ name: 'router-9', device: 'router-2' })
+  })
+
+  it('compares with what the form opened with, not with what another tab saved since', async () => {
+    const w = await mountPage()
+    await openEdit(w, 1)
+    config = { global: GLOBAL, devices: [R1, { ...R2, port: 23 }] }
+    await w.findAll('.remove')[0].trigger('click')
+    answer({ success: true })
+    await w.find('.plan-dialog .confirm').trigger('click')
+    await flushPromises()
+    await fill(w, { name: 'router-9' })
+    saved('router-9')
+    await save(w)
+    expect(axios.post.mock.calls[1][1]).toStrictEqual({ name: 'router-9', device: 'router-2' })
   })
 })

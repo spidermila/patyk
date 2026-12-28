@@ -315,3 +315,11 @@ describe('Candidates without routers', () => {
     expect(w.find('[role=alert]').text()).toBe('router error')
   })
 })
+
+describe('Candidates banner state', () => {
+  it('takes the router list from the loaded master', async () => {
+    routers.none = true
+    await mountPage([], { initialised: true, devices: ['router-1'] })
+    expect(routers.none).toBe(false)
+  })
+})

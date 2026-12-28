@@ -777,6 +777,7 @@ def test_a_refused_key_is_auth_failed(
     'key, reason', [
         ('missing', 'error'), ('.', 'error'), ('broken', 'error'),
         ('empty', 'error'), ('binary', 'error'),
+        ('locked_ed25519', 'error'), ('locked_rsa', 'error'),
     ],
 )
 def test_an_unusable_key_file_is_an_error(

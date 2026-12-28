@@ -127,3 +127,13 @@ describe('keepFocusInside', () => {
     expect(document.activeElement).toBe(first)
   })
 })
+
+describe('keepFocusInside with nothing to stop at', () => {
+  it('holds the Tab without failing', () => {
+    const box = add('div')
+    const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
+    keepFocusInside(event, box)
+    expect(event.defaultPrevented).toBe(true)
+    box.remove()
+  })
+})

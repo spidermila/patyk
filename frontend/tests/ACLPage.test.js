@@ -481,7 +481,7 @@ describe('ACLPage', () => {
       await w.find(button).trigger('click')
       await flushPromises()
       expect(axios.post.mock.calls).toEqual([[url, { dry_run: true }]])
-      expect(w.findComponent(PlanDialog).props()).toEqual({ confirmLabel: 'Confirm', preview: PREVIEW, title, notice: '', busy: false, rules: MASTER.rules })
+      expect(w.findComponent(PlanDialog).props()).toEqual({ confirmLabel: 'Confirm', holdWhileBusy: false, preview: PREVIEW, title, notice: '', busy: false, rules: MASTER.rules })
     })
 
     it('hides the buttons until the master is initialised', async () => {
@@ -1232,5 +1232,15 @@ describe('ACLPage without routers', () => {
     await w.find('.grip').trigger('keydown.down')
     expect(w.find('.apply-order').element.disabled).toBe(true)
     expect(w.find('.discard-order').element.disabled).toBe(false)
+  })
+})
+
+describe('ACLPage banner state', () => {
+  it('takes the router list from the loaded master', async () => {
+    routers.none = true
+    axios.get.mockImplementation(url => Promise.resolve({ data: url === '/api/master' ? { initialised: false, rules: [], devices: ['router-1'], status: {}, extra: {}, order_drift: {}, errors: {} } : { findings: [], safe: 0 } }))
+    mount(ACLPage, { global: { stubs: { RouterLink: RouterLinkStub, MacCheck: true } } })
+    await flushPromises()
+    expect(routers.none).toBe(false)
   })
 })

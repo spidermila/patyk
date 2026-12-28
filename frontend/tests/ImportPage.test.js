@@ -231,3 +231,14 @@ describe('ImportPage without routers', () => {
     expect(w.find('.summary').exists()).toBe(false)
   })
 })
+
+describe('ImportPage banner state', () => {
+  it('takes the router list from the loaded master', async () => {
+    routers.none = true
+    axios.get.mockResolvedValueOnce({ data: { initialised: false, devices: ['router-1'] } })
+    axios.post.mockResolvedValueOnce({ data: CLEAN })
+    mount(ImportPage, { global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(routers.none).toBe(false)
+  })
+})

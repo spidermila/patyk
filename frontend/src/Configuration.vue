@@ -68,7 +68,7 @@
     <div class="page-narrow">
       <router-link to="/" class="btn btn-secondary btn-sm">Back</router-link>
     </div>
-    <PlanDialog v-if="removing" :preview="NOTHING" :title="`Remove ${removing.name}?`" confirm-label="Remove device" :busy="busy === 'remove'" @confirm="remove" @cancel="cancelRemove">
+    <PlanDialog v-if="removing" :preview="NOTHING" :title="`Remove ${removing.name}?`" :confirm-label="busy === 'remove' ? 'Removing…' : 'Remove device'" :busy="busy === 'remove'" hold-while-busy @confirm="remove" @cancel="removing = null">
       <p>Patyk stops managing {{ removing.name }}. The access list on the router is not touched. Its network matches and last-used times are deleted. The master list and the history snapshots are kept.</p>
     </PlanDialog>
   </section>
@@ -88,7 +88,8 @@ const FIELDS = [
   { id: 'type', label: 'Type' },
 ];
 const NOTHING = { verdict_changes: [], master_changes: [], devices: [] };
-const CONTACTING = 'Contacting the router. This can take up to a minute.';
+// true also while the server is still to refuse a value
+const CONTACTING = 'Checking the values. Contacting the router can take up to a minute.';
 const TEXTS = {
   unreachable: 'No answer. Check the address and port, and that SSH is enabled on the router.',
   auth_failed: "The router refused the login. Check the username, and that Patyk's SSH key is valid and imported for that user.",
@@ -126,6 +127,7 @@ export default {
   computed: {
     status() {
       if (this.busy === 'test') return CONTACTING;
+      if (this.busy === 'remove') return 'Removing…';
       if (this.busy === 'save') return this.contacting ? CONTACTING : 'Saving…';
       return this.tested;
     },
@@ -201,6 +203,7 @@ export default {
         name: device?.name ?? '', address: device?.address ?? '', port: String(device?.port ?? ''),
         username: device?.username ?? '', type: device?.type ?? '',
       };
+      this.opened = { ...this.form };
       return this.focus('name');
     },
     async closeForm() {
@@ -241,11 +244,13 @@ export default {
 
     async save() {
       const original = this.original;
-      const connection = this.connection();
-      const body = { name: this.form.name, ...connection };
+      const values = { name: this.form.name, ...this.connection() };
+      // only what was changed here: the rest may have changed in another tab since
+      const changed = Object.keys(values).filter(key => !original || this.form[key] !== this.opened[key]);
+      const body = Object.fromEntries(changed.map(key => [key, values[key]]));
       if (original) body.device = original.name;
       // a rename alone needs no router
-      this.contacting = !original || Object.keys(connection).some(key => connection[key] !== original[key]);
+      this.contacting = changed.some(key => key !== 'name');
       this.start('save');
       let target = 'done';
       try {
@@ -287,9 +292,6 @@ export default {
       return 'error';
     },
 
-    cancelRemove() {
-      if (!this.busy) this.removing = null;
-    },
     async remove() {
       const { name } = this.removing;
       this.start('remove');
@@ -326,8 +328,8 @@ td {
 .actions {
   white-space: nowrap;
 }
-/* keep a focused message clear of the sticky app header */
-.done, .error, .form-error {
+/* keep a focused message or field clear of the sticky app header */
+.done, .error, .form-error, .form-control, .form-select {
   scroll-margin-top: 6rem;
 }
 </style>

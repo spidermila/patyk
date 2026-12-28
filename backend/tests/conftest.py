@@ -18,6 +18,7 @@ from backend_libs.device import RouterError
 from backend_libs.device import RouterUnreachable
 from backend_libs.store import Store
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 AUTH = {'Authorization': 'Basic ' + base64.b64encode(b'u:pw').decode()}
@@ -377,6 +378,17 @@ def keys(tmp_path_factory):
     (folder / 'broken').write_text('not a key')
     (folder / 'empty').write_text('')
     (folder / 'binary').write_bytes(binary_key())
+    for name, key in (
+        ('locked_ed25519', ed25519.Ed25519PrivateKey.generate()),
+        ('locked_rsa', rsa.generate_private_key(65537, 2048)),
+    ):
+        (folder / name).write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.OpenSSH,
+                serialization.BestAvailableEncryption(b'secret'),
+            ),
+        )
     return folder
 
 

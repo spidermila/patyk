@@ -34,6 +34,10 @@ export function restoreFocus(element, tries = RETRIES) {
 // aria-modal does not stop Tab from reaching the page behind the overlay
 export function keepFocusInside(event, box) {
   const stops = [...box.querySelectorAll(FOCUSABLE)].filter(el => !el.disabled);
+  if (!stops.length) {
+    event.preventDefault();
+    return;
+  }
   const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
   if (document.activeElement === edge || !box.contains(document.activeElement) || (event.shiftKey && document.activeElement === box)) {
     event.preventDefault();

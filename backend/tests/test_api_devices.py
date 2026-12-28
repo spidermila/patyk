@@ -1042,3 +1042,22 @@ def test_a_stalled_test_body_takes_no_lock_at_all(mod, monkeypatch):
         content_type='application/json', headers=AUTH,
     )
     assert 'read' in events and 'lock' not in events
+
+
+@pytest.mark.parametrize(
+    'saved_master, restore', [(False, True), (True, False)],
+)
+def test_a_rollback_that_needs_a_router_says_there_is_none(
+    client, mod, saved_master, restore,
+):
+    if saved_master:
+        assert post(client, '/api/master/import', {}).status_code == 200
+    post(client, '/api/acl/disable', {'device': 'r1', 'id': '*1'})
+    snap = mod.history.list()[0]['id']
+    delete(client, 'r1')
+    delete(client, 'r2')
+    r = post(
+        client, f'/api/history/{snap}/rollback',
+        {'dry_run': True, 'restore_master': restore},
+    )
+    assert (r.status_code, r.get_json()['error']) == (409, 'no_devices')

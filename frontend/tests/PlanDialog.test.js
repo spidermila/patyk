@@ -310,3 +310,30 @@ describe('PlanDialog networks', () => {
     expect(w.findAll('.master-changes li').map(li => li.text())).toEqual(['guests -> network Guests', 'x -> unknown network'])
   })
 })
+
+describe('PlanDialog that holds while busy', () => {
+  const press = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+  const open = props => mount(PlanDialog, { attachTo: document.body, props: { preview: PREVIEW, title: 'Do it', ...props } })
+
+  it('disables Cancel, ignores Escape and keeps the focus, only while busy', async () => {
+    const w = open({ holdWhileBusy: true })
+    w.find('.confirm').element.focus()
+    expect(w.find('.cancel').element.disabled).toBe(false)
+    await w.setProps({ busy: true })
+    expect(w.find('.cancel').element.disabled).toBe(true)
+    expect(document.activeElement).toBe(w.find('.plan-dialog').element)
+    press('Escape')
+    expect(w.emitted('cancel')).toBeUndefined()
+    await w.setProps({ busy: false })
+    press('Escape')
+    expect(w.emitted('cancel')).toHaveLength(1)
+  })
+
+  it('leaves Cancel and Escape to the other users', async () => {
+    const w = open({})
+    await w.setProps({ busy: true })
+    expect(w.find('.cancel').element.disabled).toBe(false)
+    press('Escape')
+    expect(w.emitted('cancel')).toHaveLength(1)
+  })
+})

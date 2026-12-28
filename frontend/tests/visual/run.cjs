@@ -1112,12 +1112,34 @@ const PROBES = {
       await look('remove-dialog', false);
       await p.keyboard.press('Escape');
       check(await focused('[aria-label="Remove ccr"]'), `${scheme} /configuration @${width}: Escape closes the dialog and focuses Remove again`);
-      reply = { json: { success: true } };
+      let release;
+      reply = new Promise(done => { release = done; });
       await p.click('[aria-label="Remove ccr"]');
       await p.click('.plan-dialog .confirm');
+      await p.waitForSelector('.plan-dialog >> text=Removing…');
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('Tab');
+      const held = await p.evaluate(() => ({ open: !!document.querySelector('.plan-dialog'), cancel: document.querySelector('.plan-dialog .cancel')?.disabled, inside: !!document.activeElement.closest('.plan-dialog') }));
+      check(held.open && held.cancel && held.inside, `${scheme} /configuration @${width}: a running removal keeps the dialog, its Cancel is disabled and the focus stays in (${JSON.stringify(held)})`);
+      await look('removing', false);
+      release({ json: { success: true } });
       await p.waitForSelector('text=ccr removed.');
       check(await focused('.done'), `${scheme} /configuration @${width}: a removal focuses the success message`);
       await look('removed');
+      if (width === 375) {
+        await p.setViewportSize({ width, height: 568 });
+        await p.click('.add-device');
+        const gap = () => p.evaluate(() => document.querySelector('#device-name').getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom);
+        // Name half under the header, then Save without scrolling to the button
+        await p.evaluate(() => scrollBy({ top: document.querySelector('#device-name').getBoundingClientRect().top - 22, behavior: 'instant' }));
+        const before = await gap();
+        reply = { status: 400, json: { success: false, error: 'name must be 1 to 40 printable characters', field: 'name' } };
+        await p.evaluate(() => { document.activeElement.blur(); document.querySelector('.save').click(); });
+        await p.waitForSelector('#error-name');
+        await p.waitForTimeout(500);
+        const after = await gap();
+        check(before < 0 && after >= 0 && await focused('#device-name'), `${scheme} /configuration @375x568: the refused field comes out from under the header (${Math.round(before)}px -> ${Math.round(after)}px below it)`);
+      }
       await ctx.close();
     }
     for (const width of [1280, 375]) {

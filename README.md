@@ -200,8 +200,8 @@ one you set.
 - `config.yaml` is imported into `patyk.db` on the first start only. After
   that the database is authoritative: devices are edited in the web UI
   (Configuration page), global settings only in `config.yaml` followed by a
-  re-import. If `config.yaml` later differs from the database, it is ignored
-  and a warning is logged. Set `PATYK_REIMPORT_CONFIG=1` for one start to
+  re-import. If `config.yaml` is changed later, it is ignored and a warning is
+  logged. Set `PATYK_REIMPORT_CONFIG=1` for one start to
   import it again: a changed file replaces the whole device list and discards
   changes made in the UI; other data of dropped devices stays.
 - A health check is available at `/healthcheck` (no password).
